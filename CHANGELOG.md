@@ -4,6 +4,12 @@ All notable changes to Hyperceps (and, below its own entries, to the original Co
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Hyperceps [1.1.3] - 2026-11-29
+
+### Changed
+
+- **The Package Manager icon is just the knot** - The package's icon is now the two interlaced loops on their own, without the orange badge or the dark edges: the bands are filled orange and cream across their full width, with a thin gap where one passes under the other, and a slightly deeper cream so the knot keeps its outline on a white list. The component's 24 px icon keeps the badge. Source: `packaging/icon/hyperceps-knot.svg`; `render.ps1` makes `hyperceps-64.png` from it.
+
 ## Hyperceps [1.1.2] - 2026-11-29
 
 ### Changed

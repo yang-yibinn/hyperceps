@@ -5,7 +5,7 @@ description: The companion skill of the Hyperceps Grasshopper plugin - how to bu
 
 # Working with Grasshopper through Hyperceps
 
-This skill is for Hyperceps 1.1.2. The Grasshopper plugin and this skill are one product with one
+This skill is for Hyperceps 1.1.3. The Grasshopper plugin and this skill are one product with one
 version number; the plugin's connection note opens with its version. If the two differ, tell the
 user to update the older part.
 
