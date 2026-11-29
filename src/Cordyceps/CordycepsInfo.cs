@@ -15,7 +15,7 @@ namespace Cordyceps
 
         public override Bitmap Icon => null;
 
-        public override string Description => "Lets Claude build and edit Grasshopper definitions in a few validated calls: batch edits, a compact canvas outline, data-tree checks and slider sweeps. Use it with the Hyperceps skill for Claude. Based on Cordyceps by Brooks Talley (github.com/brookstalley/cordyceps)";
+        public override string Description => "Lets Claude build and edit Grasshopper definitions in a few validated calls: batch edits, a compact canvas outline, data-tree checks, slider sweeps and partial script edits. The guide for the agent (the hyperceps Claude skill) is built into the plugin and handed to the agent when it connects, so there is nothing else to install. Based on Cordyceps by Brooks Talley (github.com/brookstalley/cordyceps)";
 
         public override Guid Id => new Guid("81f40476-2a54-4055-9856-a7976c4395fd");
 

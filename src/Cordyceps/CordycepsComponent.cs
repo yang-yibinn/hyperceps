@@ -61,7 +61,7 @@ namespace Cordyceps
         /// </summary>
         public CordycepsComponent()
             : base("Hyperceps", "HYP",
-                   "Hyperceps MCP server: lets Claude build and edit this canvas. Use it with the Hyperceps skill. Based on Cordyceps by Brooks Talley",
+                   "Hyperceps MCP server: lets Claude build and edit this canvas. The guide for the agent (the hyperceps skill) is built in, so there is nothing else to install. Based on Cordyceps by Brooks Talley",
                    "Params", "Util")
         {
         }

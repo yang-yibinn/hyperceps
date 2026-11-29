@@ -4,6 +4,12 @@ All notable changes to Hyperceps (and, below its own entries, to the original Co
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Hyperceps [1.1.2] - 2026-11-29
+
+### Changed
+
+- **The plugin info says the guide is built in** - Grasshopper's plugin info and the component's description still said "Use it with the Hyperceps skill", from before 1.1.0 built the guide into the plugin. Both now say that the guide for the agent is built in, so there is nothing else to install. The plugin info also lists partial script edits.
+
 ## Hyperceps [1.1.1] - 2026-11-25
 
 ### Changed
