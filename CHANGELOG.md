@@ -4,6 +4,83 @@ All notable changes to Hyperceps (and, below its own entries, to the original Co
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Hyperceps [1.1.4] - 2026-12-21
+
+### Added
+
+- `gh_inspect(action='settings')` reads Expression formulas and Point On Curve parameters
+  for one object or a list of up to 50. Two agents could not recover these settings from
+  a 77-object definition. One tried five calls. The new action reads all three values in
+  one request without editing or solving the definition.
+- `gh_inspect(action='skill', topic=...)` returns only the parts of the guide a task needs.
+  `topic='read'` is the core and the outline notes (6,986 characters), for questions;
+  `topic='edit'` adds the batch and data-tree topics (15,973), for changes. `sweep` and
+  `scripts` can be added (`topic='edit,scripts'`), and single topics load later without the
+  core (`topic='batch,trees'`). An unknown name is refused with the names that work. Without
+  `topic`, or with `topic='all'`, the answer is the whole guide, as before. gh_inspect gains
+  one optional input, `topic`; host-free core in `Core/SkillTopics`, unit-tested.
+- The plugin's log (`gh_inspect(action='log')`) records each reply's tool, action, guide topic,
+  size and time, never its text: `Tool reply: gh_inspect skill (topic read): 6986 characters,
+  3 ms`. Claude Desktop keeps no transcript to measure, and the log held only tool names, so
+  whether a Desktop agent read the guide was unknown. `tests/reply_log.py` reads these lines for
+  any client. `tests/run_stats.py` now reports guide reads for Claude Code sessions, and the new
+  `tests/codex_stats.py` measures Codex sessions. `tests/test_stats.py` checks all three.
+
+### Changed
+
+- The built-in guide starts with a short core, "Start here", followed by five topics (`outline`,
+  `batch`, `trees`, `sweep`, `scripts`), and repeats itself less. It is 20,920 characters as
+  served instead of 26,935. In read-only benchmark runs on a 77-object definition, the whole
+  guide reached Claude Code as about 12,000 tokens, and Codex showed its model only the first
+  1,300-1,600 characters, which ended inside the tool table. The core and its topic index now
+  come first. The batch topic leaves field lists to `gh_batch`'s own input schema. The core also
+  says that `modal_inferred=true` means a dialog only the user can close. A unit test keeps 86 key
+  rules in the part that needs them and each part within a size budget.
+  `gh_inspect(action='skill')` and `gh://skill` still return the whole guide. In seven check runs
+  across Claude Code, Claude Desktop and Codex, every answer and every block built was right. The cost
+  of a conversation stayed about the same.
+- The connection note, gh_inspect's description, the getting-started guide and both READMEs
+  ask for `gh_inspect(action='skill', topic='read')` for questions and `topic='edit'` before
+  changes instead of the whole guide. A connection check alone still skips the guide. A client
+  holding an older description still gets the whole guide. The note is 3,879 characters with
+  Windows line endings, within the tested 3,900.
+- `gh_batch`'s description asks for the guide's editing topics before the first batch:
+  `topic='edit'`, or `topic='batch,trees'` after `topic='read'`. An agent that starts with a question
+  has read only the question topics, and the tool it edits with now says so. The getting-started guide
+  says the same.
+- The plugin asks every MCP client to read its built-in guide once before canvas work in a
+  conversation. A connection check alone skips it. The standalone skill remains optional.
+- The guide and help explain how to avoid overlapping outline views and duplicate script
+  outputs. Benchmark runs repeated 88 objects in one response and needed an extra call to
+  remove a second `out` port. Two other runs repeated checks after the results were already
+  available. Use the batch or sweep results when sufficient, `outline` for canvas problems
+  and `status` for detailed component states.
+- `gh_document(action='recompute')` says when it released Data Dams: a `dataDams` line in the reply,
+  only when the definition has them, plus a sentence in the tool's description, its help and the
+  common-errors guide. It always did release them, as Grasshopper's own Recompute (F5) does. In a
+  benchmark run an agent recomputed halfway through a change, which left wrong cells after the dams,
+  and told the user it had released none.
+
+### Fixed
+
+- `gh_canvas(action='outline')` now accepts the displayed `(unnamed group ID)` label in
+  `group=`, alone or in a list. Two benchmark runs each needed an extra call because the
+  label was refused. Existing group names, name prefixes and bare IDs keep their priority.
+- A port setting (graft, flatten, simplify, reverse) changed on an existing component takes effect in
+  the next solve. The component used to solve again on the data its port already held, so `watch` and
+  `tree` showed the old result until something upstream changed. Found in benchmark runs: three agents
+  flattened a Merge, saw no change and worked around it. The same gap is closed in
+  `gh_canvas(action='modifier')` and for a stored value cleared with `"value": null`. The live
+  `modifiers` and `values` checks cover all three.
+
+### Security
+
+- The server listens only on IPv4 loopback. It checks the peer, Host and Origin on every route
+  and sends no CORS permissions. The MCP URL, script controls and network drive support remain
+  as in 1.1.3. Local requests still require no credentials. See [Security](SECURITY.md).
+- The listener limits simultaneous requests and network waits. HTTP logs omit raw messages.
+- Packaging generates a NuGet inventory and SHA-256 checksums.
+
 ## Hyperceps [1.1.3] - 2026-11-29
 
 ### Changed

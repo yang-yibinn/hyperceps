@@ -40,9 +40,9 @@ namespace Cordyceps.Tools.Unified
                 ["status"] = new ActionInfo
                 {
                     Name = "status",
-                    Description = "Get status of all components (OK, ERROR, WARNING, DISCONNECTED)",
+                    Description = "Detailed per-component states (OK, ERROR, WARNING, DISCONNECTED). Use gh_canvas(action='outline') for a short problem summary",
                     Optional = new[] { "category" },
-                    Example = "action='status' OR action='status', category='Curve'",
+                    Example = "action='status', category='Curve'",
                     Tips = new[] { "Returns success=false with a busy/blocked status instead of hanging when the Rhino UI thread is not responding — use action='connection' to see why." }
                 },
                 ["outputs"] = new ActionInfo
@@ -51,6 +51,18 @@ namespace Cordyceps.Tools.Unified
                     Description = "Get output values from a component",
                     Required = new[] { "id" },
                     Example = "action='outputs', id='abc-123'"
+                },
+                ["settings"] = new ActionInfo
+                {
+                    Name = "settings",
+                    Description = "Read the exact Expression formula or Point On Curve parameter without solving",
+                    Required = new[] { "id" },
+                    Example = "action='settings', id='LOWER' OR id='[\"LOWER\", \"UPPER\", \"9ac1d04b\"]'",
+                    Tips = new[]
+                    {
+                        "Use a ref, unique nickname, GUID or 8+ character GUID prefix, or a JSON list of up to 50 objects",
+                        "Each settings entry gives expression (text) or parameter (number). A mixed result keeps readable settings alongside errors and sets success=false"
+                    }
                 },
                 ["trace"] = new ActionInfo
                 {
@@ -80,7 +92,8 @@ namespace Cordyceps.Tools.Unified
                     Name = "log",
                     Description = "Get debug log entries",
                     Optional = new[] { "limit", "clear" },
-                    Example = "action='log', limit=50, clear=true"
+                    Example = "action='log', limit=50, clear=true",
+                    Tips = new[] { "Each call adds 'Tool call: TOOL' and, when it answers, 'Tool reply: TOOL ACTION: N characters, M ms' (names and sizes only). The last 500 lines are kept" }
                 },
                 ["reports"] = new ActionInfo
                 {
@@ -122,12 +135,14 @@ namespace Cordyceps.Tools.Unified
                 ["skill"] = new ActionInfo
                 {
                     Name = "skill",
-                    Description = "The Hyperceps guide: the hyperceps skill's text, served by the plugin, for apps without the skill installed",
-                    Example = "action='skill'",
+                    Description = "Read the running plugin's built-in guide before canvas work in any client",
+                    Optional = new[] { "topic" },
+                    Example = "action='skill', topic='read' OR action='skill', topic='edit,scripts' OR action='skill'",
                     Tips = new[]
                     {
-                        "Call it once, before working on the canvas, when your app has no 'hyperceps' skill loaded; the guide then stays in the conversation",
-                        "It is the same text as the released skill of this plugin's version, so it always matches the tools",
+                        "Call once per conversation even if an installed skill has the same version. Skip for connection checks alone",
+                        "topic='read' is the core and the outline notes, for questions; topic='edit' adds batch and trees, for changes. Add 'sweep' or 'scripts' when the task needs them",
+                        "Name single topics to add them later without the core again: topic='batch,trees'. Without topic (or topic='all') the whole guide",
                         "Answers without touching the document, so it works while Grasshopper is busy"
                     }
                 },
@@ -140,9 +155,9 @@ namespace Cordyceps.Tools.Unified
             Notes = new[]
             {
                 "Use 'tree' to check branch paths and counts after a change that affects data structure",
-                "Use 'status' to quickly identify errors and warnings",
+                "Use gh_canvas(action='outline') for errors and warnings. Reserve 'status' for detailed component states and narrow with category when possible",
                 "Use 'trace' to understand data flow through your definition",
-                "Use 'skill' for the Hyperceps guide when your app has no hyperceps skill installed",
+                "Use 'skill' with topic='read' or topic='edit' for the current build's guide before canvas work",
                 "Use 'connection' when a call is slow or silent — it distinguishes a busy solver from a host blocked by a modal dialog"
             }
         };
@@ -152,16 +167,17 @@ namespace Cordyceps.Tools.Unified
             _context = context;
         }
 
-        [McpServerTool, Description("Inspection operations. Actions: connection|status|outputs|trace|disconnected|geometry|log|reports|categories|docs|tree|skill|help")]
+        [McpServerTool, Description("Before canvas work call action='skill' once per conversation for the built-in guide: topic='read' for questions, topic='edit' before changes (no topic: the whole guide). For health alone use 'connection'. Use 'settings' for Expression formulas and Point On Curve parameters. Actions: connection|status|outputs|settings|trace|disconnected|geometry|log|reports|categories|docs|tree|skill|help")]
         public string GhInspect(
             [Description("Action to perform")] string action,
-            [Description("Component: GUID, 8+ char GUID prefix, gh_batch ref or unique nickname. For tree: optionally 'obj.port', or a JSON list of them")] string id = null,
+            [Description("Component: GUID, 8+ char GUID prefix, gh_batch ref or unique nickname. Tree and settings also take a JSON list. Only tree accepts 'obj.port'")] string id = null,
             [Description("Category filter")] string category = null,
             [Description("Component type filter")] string type = null,
             [Description("Trace direction (upstream/downstream)")] string direction = "upstream",
             [Description("Component name or GUID for docs")] string component = null,
             [Description("Log entry limit")] int limit = 100,
-            [Description("Clear log after retrieval (true/false)")] string clear = null)
+            [Description("Clear log after retrieval (true/false)")] string clear = null,
+            [Description("For skill: 'read' (questions), 'edit' (changes), topics core|outline|batch|trees|sweep|scripts, comma-separated. Omit for the whole guide")] string topic = null)
         {
             if (string.Equals(action, "help", StringComparison.OrdinalIgnoreCase))
                 return UnifiedToolHelpers.GenerateHelp(ToolInfo);
@@ -173,7 +189,8 @@ namespace Cordyceps.Tools.Unified
                 ("direction", direction),
                 ("component", component),
                 ("limit", limit != 100 ? (object)limit : null),
-                ("clear", clear)
+                ("clear", clear),
+                ("topic", topic)
             );
 
             var validationError = UnifiedToolHelpers.ValidateAction(ToolInfo, action, providedParams);
@@ -187,6 +204,7 @@ namespace Cordyceps.Tools.Unified
                 "connection" => ActionConnection(),
                 "status" => ActionStatus(category),
                 "outputs" => ActionOutputs(id),
+                "settings" => ActionSettings(id),
                 "trace" => ActionTrace(id, direction),
                 "disconnected" => ActionDisconnected(type),
                 "geometry" => ActionGeometry(id),
@@ -195,7 +213,7 @@ namespace Cordyceps.Tools.Unified
                 "categories" => ActionCategories(),
                 "docs" => ActionDocs(component),
                 "tree" => ActionTree(id, limit),
-                "skill" => ActionSkill(),
+                "skill" => ActionSkill(topic),
                 _ => JsonConvert.SerializeObject(new { success = false, error = $"Unknown action: {action}" })
             };
         }

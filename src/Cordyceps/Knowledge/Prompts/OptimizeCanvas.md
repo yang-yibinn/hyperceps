@@ -1,8 +1,7 @@
 # Optimizing Grasshopper Canvas Performance
 
-## Step 1: Get Current Status
+## Step 1: Read the canvas
 ```
-gh_inspect(action='status')
 gh_canvas(action='outline')
 ```
 Count the total components and identify complex areas.
@@ -36,12 +35,9 @@ Check if data structures are unnecessarily complex.
 - Simplify curves before boolean operations
 - Reduce mesh density when precision isn't needed
 
-### Use Solver Management
-```
-gh_document(action='solver', enabled='false')
-// Make multiple changes
-gh_document(action='solver', enabled='true')
-```
+### Batch related changes
+Use `gh_batch` with `options.watch` for key outputs. It pauses the solver and solves once if
+the solver was enabled. Leave a disabled solver off.
 
 ### Consider Data Caching
 Add Data Dam components after expensive operations to cache results.
@@ -51,10 +47,6 @@ Add Data Dam components after expensive operations to cache results.
 - Use Simplify to remove redundant path levels
 
 ## Step 5: Verify Improvements
-After optimizations:
-```
-gh_document(action='recompute')
-gh_inspect(action='status')
-```
-
-Compare component status before and after changes.
+Compare solve times under the same conditions and check the expected outputs. Review warnings
+and runtime messages. A successful, solved batch that answers the question needs no extra solve
+or outline. If you need a whole-canvas problem summary, use `gh_canvas(action='outline')`.

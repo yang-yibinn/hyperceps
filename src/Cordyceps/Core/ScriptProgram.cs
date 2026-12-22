@@ -532,8 +532,8 @@ namespace Cordyceps.Core
             var description = $"{ex.GetType().Name}: {ex.Message}";
             probes.Add($"{typeName}.{memberName}() threw — {description}");
             return $"'{typeName}'.{memberName}() failed ({description}). The source was stored, but the "
-                + "component may still be running its previous program — check it with "
-                + "gh_inspect(action='status').";
+                + "component may still be running its previous program. Check gh_canvas(action='outline', id=...) "
+                + "for problems and verify the expected result after solving with gh_inspect(action='outputs', id=...).";
         }
     }
 }

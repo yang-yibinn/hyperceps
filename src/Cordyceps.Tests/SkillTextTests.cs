@@ -29,7 +29,7 @@ namespace Cordyceps.Tests
             var text = SkillText.ForAgent(embedded);
 
             Assert.StartsWith(SkillText.Preface + "\n\n# Working with Grasshopper through Hyperceps", Normalize(text));
-            Assert.DoesNotContain("description: The companion skill", text);
+            Assert.DoesNotContain("description: Guide to reading", text);
             Assert.Contains(SkillPairing.SkillVersionLine, text);
             // The whole body, to its last line.
             var lastLine = Normalize(embedded).TrimEnd('\n');

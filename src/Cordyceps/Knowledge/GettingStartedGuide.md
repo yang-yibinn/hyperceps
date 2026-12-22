@@ -2,9 +2,11 @@
 
 Visual dataflow graph for parametric 3D. Components on canvas connect via wires. Data flows left-to-right.
 
-Hyperceps comes with a Claude skill, `hyperceps`, released with the same version number. It holds the
-full working method and conventions; load it if your app has it. If not, `gh_inspect(action='skill')`
-(or the resource `gh://skill`) returns the same text from the plugin. Read it once, before working on the canvas.
+Before canvas work, call `gh_inspect(action='skill', topic='read')` once per conversation for
+questions, or `topic='edit'` before changes. If you started with `read`, load `topic='batch,trees'`
+before your first change. Use the running plugin's guide even if a local copy
+exists. Without a topic, and at `gh://skill`, it is the whole guide.
+For a connection check alone, call `gh_inspect(action='connection')` and skip the guide.
 
 ## Tools (8 total)
 
@@ -16,7 +18,7 @@ Use `action='help'` on the unified tools for parameters.
 - `gh_wire` — connect, disconnect, list, clear, validate
 - `gh_document` — save, clear, solver, **sweep** (try a slider at several values in one call), snapshots, capture
 - `gh_script` — get/set script code, configure params
-- `gh_inspect` — status, outputs, trace, disconnected, tree (branch paths and counts), skill (the working guide)
+- `gh_inspect` — status, outputs, settings, trace, disconnected, tree (branch paths and counts), skill (the working guide)
 
 **Rhino:**
 - `rhino_scene` — objects, layers, selection, visibility
@@ -24,32 +26,42 @@ Use `action='help'` on the unified tools for parameters.
 
 ## Workflow
 
-Every tool call is a round trip, so build a whole block in one `gh_batch` call, then check it:
+Build a block and check its watched outputs in one call. For example, a block that creates
+a parameter named OUTPUT NAME can return its item count in the same response.
 
 ```
 gh_canvas(action='outline')                    # read what is there: groups, what flows between them, sliders, errors
 gh_canvas(action='outline', group='POINTS')     # how one group is wired inside (names to wire to)
-gh_batch(components=[...], set=[...], wires=[...], groups=[...])   # one block, one undo step, one solve
-gh_inspect(action='tree', id='["ref.0", "OUTPUT NAME"]')           # check the outputs whose structure changed
-gh_batch(...)                                  # fix with a small follow-up batch
+gh_batch(components=[...], wires=[...], options={"watch": ["OUTPUT NAME"]})
+gh_inspect(action='tree', id='OUTPUT NAME')    # only when branch paths matter
 ```
 
 `gh_batch` checks everything first (nothing changes if anything is wrong, and every error comes back at
 once), pauses the solver for you, and lays out objects you give no x/y. Entries name each other by
 `ref`; refs keep working in later batches. A batch with errors changes nothing, so send the real batch; use `options={"dryRun": true}` only to try a few guessed names before writing a large block.
-The single-step tools below remain for one change at a time.
+Use single-step tools for individual changes.
+
+A solved batch with expected watch results and no unresolved issues needs no repeat outline.
+Its runtime messages cover new objects and changed problems downstream. For whole-canvas problems,
+use `gh_canvas(action='outline')`. Reserve `gh_inspect(action='status')` for per-component states
+and narrow it with `category=` when possible.
 
 ## Reading the canvas
 
-`gh_canvas(action='outline')` describes the definition in a few lines: one per group with what flows in
-and out (with item counts), the sliders, toggles and value lists, and any errors. Every name it shows
-works as an id in every tool.
+`gh_canvas(action='outline')` shows groups, item counts, controls and problems. Use a unique
+nickname or short ID to refer to an object in any tool.
+
+To check how an Expression or Point On Curve works, read the stored setting directly.
+`gh_inspect(action='settings', id='["LOWER","UPPER","9ac1d04b"]')` returns each formula
+as `expression` and each point's position as `parameter`. A single name or ID works too.
+This reads the current settings without running the definition.
 
 - `group='NAME'` (or a JSON list of names): one line per object, upstream first, each with what feeds
-  it, its port settings and what it holds. A child group is one line; open it with its own name.
-- On a canvas without groups the overview lists each separate network's inputs and ends instead;
-  `group='network 1'` (`'network'` when there is one) lists every object of a network in the same
-  format, in one call. `group='ungrouped'` does the same for the objects outside groups.
+  it, its port settings and what it holds. Open a child group by name. For an unnamed group,
+  copy its label into `group='(unnamed group 12ab34cd)'` or use `group='12ab34cd'`.
+- Without groups, use `group='network 1'` for one network (`'network'` if there is just one).
+  For all objects, including loose panels, use `group='ungrouped'` alone. Combining them repeats
+  the network. Each call shows up to 250 lines. On grouped canvases, `ungrouped` means outside groups.
 - `id='NAME', depth=2`: what feeds one object and what it feeds, a few wires each way.
 - Groups shown as `THALLUS` are Lichen Thalli: the author's description and properties explain the
   block. Hyperceps reads Thalli but never changes them.
@@ -61,12 +73,14 @@ works as an id in every tool.
 
 ## Checking across slider values
 
-`gh_document(action='sweep', id='DIVISION COUNT', values='[5,7,9]', watch='["DIAGONALS", "checker.out"]')`
+`gh_document(action='sweep', id='DIVISION COUNT', values='[5,7,9]', watch='["DIAGONALS", "checker.report"]')`
 sets each value, solves, and returns one line per value: each watched output's item count (with how
 many are empty, and a short preview of text and number outputs), the canvas's errors and warnings (naming new ones) and the
 solve time. It then puts the control back. Value lists take item names and toggles true/false; leave
 `values` out to try every value of a toggle, a value list or a small whole-number slider. Everything is
-checked first, and it is refused while the solver is off.
+checked first, and the sweep is refused while the solver is off. Check `success`, any `stopped`
+reason, the results and `restored`. A deferred solve is still pending. When all requested values
+and the restore are complete and the results answer the question, skip a repeat outline.
 
 ## Scripts
 
@@ -76,7 +90,10 @@ checked first, and it is refused while the solver is off.
 
 **Updating script code**: `gh_script(action='set')` preserves connections for params whose names survive unchanged. If params are renamed or removed, the response includes `lostConnections` — an array directly usable with `gh_wire(action='connect')` to restore wiring.
 
-**Configuring params**: `gh_script(action='configure')` preserves wires the same way — params matching by name keep their connections, and removed/renamed params come back in `lostConnections`. It's a partial update: omit a side (don't pass `inputs` or `outputs`) to leave it untouched, or pass `[]` to explicitly clear that side. So configuring only `inputs` no longer wipes your outputs.
+**Configuring ports** — In `gh_script(action='configure')`, list every custom output to keep.
+Omit the built-in `out` at index 0. Listing it adds a duplicate. Omit a side to leave it unchanged.
+Pass `[]` to clear its custom ports. Matching names retain their wires. Check `lostConnections`
+after renaming or removing ports.
 
 ## Groups
 

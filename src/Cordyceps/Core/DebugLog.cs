@@ -17,7 +17,7 @@ namespace Cordyceps.Core
 
         /// <summary>
         /// Current debug level. Messages with level > DebugLevel are not written to Rhino command history.
-        /// Level 0: Server start/stop/URL only. Level 1+: Request/response details.
+        /// Level 0: Server events and errors. Level 1+: Tool names and diagnostics.
         /// Thread-safe across HTTP worker threads and UI thread (volatile inside LogBuffer).
         /// </summary>
         public static int DebugLevel

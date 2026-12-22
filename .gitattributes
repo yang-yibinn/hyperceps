@@ -1,0 +1,2 @@
+# Private reviews must also stay out of the temporary release archive.
+docs/security/** export-ignore

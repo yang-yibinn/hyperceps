@@ -55,7 +55,7 @@ namespace Cordyceps.Tools.Unified
                         "rebuilt=false comes two ways: rebuildSkipped (no rebuild hooks — that component recompiles on its own) and rebuildFailed (a hook threw — the component is probably still running the old program)",
                         "verified=true means the running program was read back and matches what was written. verified=false adds sourceDiverged and runningSource — expected for C# SDK-mode scripts, whose RunScript signature Rhino rewrites as it builds",
                         "If the program could not be read there is no verified field at all, and verificationSkipped says why — never read an absent verified as a match",
-                        "Code that fails to compile still reports success here — the write and the rebuild both succeeded. Build errors surface on the component; check gh_inspect(action='status', id=...) after setting code",
+                        "A successful write can still have compile errors. Check messages with solve=true, or inspect the solved component with gh_canvas(action='outline', id=...)",
                         "The compile happens inside this call rather than at the next solve, so the first script write of a session can take noticeably longer",
                         "solve=true: solves once after writing and adds results (each output's count, branches and first 10 values, as gh_inspect(action='outputs') shows them), messages (errors, warnings and remarks, compile errors included) and solveMs. One call per round for a checking script instead of set + outputs",
                         "solve=true doesn't solve inside a cluster editor or while the solver is off (solved=false and notSolved say why); a slow script makes the call slow, and a solve can't be interrupted"
@@ -79,13 +79,14 @@ namespace Cordyceps.Tools.Unified
                 ["configure"] = new ActionInfo
                 {
                     Name = "configure",
-                    Description = "Configure script with inputs, outputs, and full source",
+                    Description = "Configure script ports and optionally set the full source. Omit the built-in 'out' from outputs",
                     Required = new[] { "id" },
                     Optional = new[] { "inputs", "outputs", "code", "solve" },
-                    Example = "action='configure', id='abc', inputs='[{\"name\":\"x\",\"type\":\"double\"}]', code='...'",
+                    Example = "action='configure', id='abc', inputs='[{\"name\":\"x\",\"type\":\"double\"}]', outputs='[{\"name\":\"report\"}]'",
                     Tips = new[] {
                         "inputs: [{name, type, access}]", "outputs: [{name, type}]", "types: int, double, bool, string, Point3d, etc.",
-                        "Partial update: omit a side (don't pass inputs/outputs) to leave it untouched; pass [] to clear that side. Passing inputs without outputs no longer wipes outputs.",
+                        "List every custom output to keep. The built-in 'out' at index 0 stays automatically. Listing it creates a duplicate.",
+                        "Omit inputs or outputs to leave that side untouched. Pass [] to clear its custom ports.",
                         "Malformed inputs/outputs JSON is rejected with an error before anything changes — it is never treated as an empty array",
                         "Params matching by name keep their wires (like 'set'); renamed/removed params lose connections, reported in lostConnections — pass it to gh_wire(action='connect') to restore",
                         "Script language is preserved automatically; start code with '#! python 3' or '// #! csharp' to set it explicitly",
@@ -114,7 +115,7 @@ namespace Cordyceps.Tools.Unified
             {
                 "Works with C# Script and Python 3 Script components",
                 "Source is written through the component's SetSource method when it has one, otherwise its writable Code property; a component with neither fails with an error naming the type and what was probed — never a silent no-op",
-                "Writing source does not recompile on its own — set/configure ask the component to rebuild and then read the running program back, so 'success' means the new code is the one that will run",
+                "After writing code, check rebuild and verification fields. With solve=true, check results and messages too",
                 "access values: 'item' (default), 'list', 'tree'"
             }
         };
@@ -130,7 +131,7 @@ namespace Cordyceps.Tools.Unified
             [Description("Script component: GUID, 8+ char GUID prefix, gh_batch ref or unique nickname")] string id = null,
             [Description("Source code")] string code = null,
             [Description("JSON array of input definitions")] string inputs = null,
-            [Description("JSON array of output definitions")] string outputs = null,
+            [Description("JSON array of all custom outputs to keep. Omit the built-in 'out' at index 0")] string outputs = null,
             // Hyperceps: solve after set/configure and return the script's results and messages
             [Description("For set/edit/configure: solve once and return the script's results (outputs' counts and values) and messages (errors, warnings, remarks)")] bool solve = false,
             // Hyperceps: change part of a script without sending all of it

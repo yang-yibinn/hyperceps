@@ -6,19 +6,22 @@ using System.Text;
 namespace Cordyceps.Core
 {
     /// <summary>
-    /// The plugin carries its own copy of the Claude skill: skills/hyperceps/SKILL.md is embedded in the
-    /// .gha at build time (Cordyceps.csproj, <see cref="ResourceName"/>). An agent whose app has no
-    /// installed skill reads the same guide with <c>gh_inspect(action='skill')</c> or the resource
-    /// <c>gh://skill</c>. One source file, so the plugin's copy can't differ from the released skill,
-    /// and it always matches the plugin's version.
+    /// The plugin embeds skills/hyperceps/SKILL.md at build time. Every client can read the
+    /// guide for this build with <c>gh_inspect(action='skill')</c> or the <c>gh://skill</c> resource.
     /// </summary>
     public static class SkillText
     {
         /// <summary>The embedded resource's name (LogicalName in both project files).</summary>
         public const string ResourceName = "Hyperceps.SKILL.md";
 
-        /// <summary>The call the connection note names.</summary>
+        /// <summary>The call that returns the whole guide.</summary>
         public const string Call = "gh_inspect(action='skill')";
+
+        /// <summary>
+        /// The call the connection note names first: the core and the outline notes, for questions
+        /// (Core/SkillTopics). The note adds topic='edit' for changes.
+        /// </summary>
+        public const string ReadCall = "gh_inspect(action='skill', topic='read')";
 
         /// <summary>The MCP resource that serves the same file.</summary>
         public const string ResourceUri = "gh://skill";

@@ -10,6 +10,8 @@
     artifacts\hyperceps-<version>-<distribution>.yak   for `yak push`
     artifacts\Hyperceps.gha                            for the GitHub release
     artifacts\hyperceps-skill.zip                      for the GitHub release (the hyperceps skill folder)
+    artifacts\hyperceps.cdx.json                       NuGet build inventory
+    artifacts\SHA256SUMS                               checksums for all four files
 
   It never publishes: `yak push` and the GitHub release are done by the owner; the script prints the
   commands.
@@ -119,11 +121,16 @@ try {
     $stream.Dispose()
 }
 
+$sbom = Join-Path $artifacts 'hyperceps.cdx.json'
+& (Join-Path $PSScriptRoot 'write-sbom.ps1') -OutputPath $sbom
+
 Step 'Release files'
-foreach ($f in $yakFile, (Join-Path $artifacts 'Hyperceps.gha'), $zip) {
+$checksums = foreach ($f in $yakFile, (Join-Path $artifacts 'Hyperceps.gha'), $zip, $sbom) {
     $hash = (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLowerInvariant()
-    '{0,-45} {1,9:N0} bytes  sha256 {2}' -f (Split-Path $f -Leaf), (Get-Item $f).Length, $hash
+    "$hash  $(Split-Path $f -Leaf)"
 }
+[IO.File]::WriteAllLines((Join-Path $artifacts 'SHA256SUMS'), [string[]]$checksums, [Text.Encoding]::ASCII)
+$checksums
 
 Write-Host @"
 
@@ -131,5 +138,5 @@ Nothing has been published. To publish (owner only):
   Yak:     & "$Yak" login
            & "$Yak" push "$yakFile"
   GitHub:  create release v$version in github.com/yang-yibinn/hyperceps and attach
-           Hyperceps.gha and hyperceps-skill.zip from $artifacts
+           Hyperceps.gha, hyperceps-skill.zip, hyperceps.cdx.json and SHA256SUMS from $artifacts
 "@

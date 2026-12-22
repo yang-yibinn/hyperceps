@@ -61,7 +61,7 @@ namespace Cordyceps
         /// </summary>
         public CordycepsComponent()
             : base("Hyperceps", "HYP",
-                   "Hyperceps MCP server: lets Claude build and edit this canvas. The guide for the agent (the hyperceps skill) is built in, so there is nothing else to install. Based on Cordyceps by Brooks Talley",
+                   "Hyperceps lets AI agents build and edit this canvas through MCP. The guide is built into the plugin. Based on Cordyceps by Brooks Talley",
                    "Params", "Util")
         {
         }
@@ -74,7 +74,7 @@ namespace Cordyceps
             pManager.AddIntegerParameter("HttpPort", "P",
                 "Port for MCP HTTP server", GH_ParamAccess.item, 26930);
             pManager.AddIntegerParameter("DebugLevel", "D",
-                "Logging verbosity: 0=server start/stop only, 1+=request/response details", GH_ParamAccess.item, 0);
+                "Logging verbosity: 0=server events and errors, 1+=tool names and diagnostics", GH_ParamAccess.item, 0);
         }
 
         /// <summary>
@@ -336,11 +336,12 @@ namespace Cordyceps
         private static string GetAboutInfo()
         {
             var assembly = Assembly.GetExecutingAssembly();
-            var version = assembly.GetName().Version;
-
             // Get build timestamp from assembly informational version
             string buildDateTime = "Unknown";
             var infoVersionAttr = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>();
+            // Keep the prerelease label visible in About, just as it is in MCP initialize.
+            var version = SkillPairing.ReleaseVersion(BuildVersion.Describe(
+                infoVersionAttr?.InformationalVersion, assembly.GetName().Version));
             if (infoVersionAttr != null)
             {
                 var infoVersion = infoVersionAttr.InformationalVersion;
@@ -380,7 +381,7 @@ namespace Cordyceps
             sb.AppendLine("Server: LISTENING (MCP Protocol)");
             sb.AppendLine($"Port: {server.Port}");
             sb.AppendLine($"Commands received: {server.CommandCount}");
-            sb.AppendLine($"MCP endpoint: http://localhost:{server.Port}/mcp");
+            sb.AppendLine($"MCP endpoint: http://127.0.0.1:{server.Port}/mcp");
 
             return sb.ToString();
         }

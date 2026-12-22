@@ -4,7 +4,8 @@
 #                       the plugin embeds it as src/Cordyceps/Resources/HypercepsIcon.png
 #   hyperceps-64.png    the Package Manager icon: just the knot, without the badge or dark edges
 #                       (from hyperceps-knot.svg); scripts/package.ps1 puts it in the package
-#   hyperceps-512.png   large, with the badge: the Food4Rhino page and the README
+#   hyperceps-512.png   large, with the badge
+#   hyperceps-knot-512.png  large, just the knot (from hyperceps-knot.svg): the Food4Rhino icon
 # Run:  powershell -ExecutionPolicy Bypass -File packaging\icon\render.ps1
 
 $ErrorActionPreference = 'Stop'
@@ -49,3 +50,4 @@ function Export-Png([string]$svg, [int]$size, [string]$png) {
 Export-Png 'hyperceps-icon-24.svg' 24 'hyperceps-24.png'
 Export-Png 'hyperceps-knot.svg' 64 'hyperceps-64.png'
 Export-Png 'hyperceps-icon.svg' 512 'hyperceps-512.png'
+Export-Png 'hyperceps-knot.svg' 512 'hyperceps-knot-512.png'

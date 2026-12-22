@@ -23,19 +23,21 @@ namespace Cordyceps.Core
         public static string Text(string version) => SkillPairing.Header(version) + Body;
 
         /// <summary>The note after its header (<see cref="SkillPairing.Header"/>).</summary>
-        public const string Body = @"WORKING METHOD (every tool call is a full round trip, so fewer, larger calls are much cheaper):
-1. Read the canvas once with gh_canvas(action='outline'): each group, what flows in and out of it,
-   sliders and errors, in one short call. Then group='NAME' for how one group is wired inside
-   (group='network 1' for a whole network on a canvas without groups, group='ungrouped' for objects
-   outside groups), or id='NAME' for what is around one object. Then plan.
+        public const string Body = @"WORKING METHOD
+1. Read the canvas once with gh_canvas(action='outline') for groups, controls and problems.
+   Open a group with group='NAME', or a neighbourhood with id='NAME'. Without groups, choose
+   group='network 1' for one network OR group='ungrouped' alone for everything, including loose items.
+   Reserve gh_inspect(action='status') for detailed component states. Use category= to narrow it.
+   Read Expression formulas and Point On Curve parameters with gh_inspect(action='settings', id='[...]').
 2. For two or more changes, use ONE gh_batch call; single-step tools are for a single change.
-3. Build large work one block per batch (typically 20-80 objects) and check each block before the next:
-   options={""watch"": [""BLOCK OUTPUT""]} returns its item counts in the same call.
+3. Build one block per batch (typically 20-80 objects). Use options={""watch"": [""BLOCK OUTPUT""]}.
+   Check the solve, watch and runtime messages. Skip a repeat outline when a solved batch or
+   completed sweep answers the question. Check restore completion. A batch reports new or changed problems.
 4. Graft, flatten, simplify and reverse are port settings (inputModifiers / outputModifiers), not
    Graft Tree / Flatten Tree / Simplify Tree / Reverse List components. A list of values is one panel,
    one value per line - not a comma list plus Text Split.
 5. Refer to existing objects by nickname (or GUID prefix) and reuse refs from earlier batches. These
-   names work as the id in EVERY tool (gh_script, gh_inspect, gh_canvas, gh_wire), not only gh_batch.
+   names work as the id in EVERY tool, not only gh_batch.
 6. After a change that affects tree structure, check those outputs with gh_inspect(action='tree').
 7. Send the real gh_batch: a batch with errors changes nothing and lists them all, so a dry run of the
    whole block only means writing it twice. Use options.dryRun to try a few guessed names first.
@@ -48,8 +50,8 @@ put each block in a group named in capitals after what it makes; refs are lowerc
 LICHEN THALLI: groups that outline shows as THALLUS carry the author's description and properties;
 read them to understand a block's purpose. Hyperceps never changes a Thallus (its members, name,
 colour or hidden T output); the user does that in Grasshopper with Lichen.
-SCRIPTS: gh_script set/configure rebuild the component; add solve=true to get its results and errors in
-the same call. To change part of a script, edit with only the changed passages
+SCRIPTS: omit the built-in 'out' from gh_script configure outputs. Add solve=true for results and
+messages. To change part of a script, edit with only the changed passages
 (edits='[{""old"": ""..."", ""new"": ""...""}]'), never the whole script again.
 BUSY IS NOT DEAD: a call that finds Grasshopper busy waits up to 15 s, then says what is solving and
 does nothing. If a call is slow or silent, call gh_inspect(action='connection'), which always answers:

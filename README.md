@@ -2,18 +2,19 @@
 
 **Claude builds and edits your Grasshopper definitions in a few validated calls instead of hundreds.**
 
-**The bigger the job, the bigger the saving.** Given the same requests as Cordyceps 1.5.0, which it is
-built on, Hyperceps used **2.6–2.8x fewer cost-weighted tokens and 2.1–2.6x fewer turns to
-build a block** of a definition (two pairs, Hyperceps 1.0 and later), **2.2x fewer to explain a
-164-object definition**, and **2.8x fewer to make four changes to a 918-line C# script**, in 3.7x less
-time. A single small change costs about the same with either ([benchmark](#benchmark)).
+**The bigger the job, the bigger the saving.** In a small benchmark, given the same requests as
+Cordyceps 1.5.0, which it is built on, Hyperceps used **2.6–2.8x fewer cost-weighted tokens and
+2.1–2.6x fewer turns to build a block** of a definition (two pairs, Hyperceps 1.0 and later), **2.2x
+fewer to explain a 164-object definition**, and **2.8x fewer to make four changes to a 918-line C#
+script**, in 3.7x less time. A single small change costs about the same with either
+([benchmark](#benchmark)).
 
 Hyperceps is a Grasshopper plugin with a built-in guide for the AI agent. The plugin lets an agent
 read and change the canvas through the [Model Context Protocol](https://modelcontextprotocol.io/); the
 guide teaches it to do that efficiently: read the canvas once, build a whole block in one call, check
 data trees, test slider values, edit scripts without resending them, and keep your naming conventions.
-The guide is the `hyperceps` Claude skill, and the plugin hands it to the agent when it connects, so
-there is nothing else to install.
+The guide is part of the plugin. Claude Code, Claude Desktop, Codex and other MCP clients can read
+the same instructions from the running build.
 
 Developed by Yibin Yang at Adrian Smith + Gordon Gill Architecture (AS+GG). Built on top of
 [Cordyceps](https://github.com/brookstalley/cordyceps) by Brooks Talley (MIT License), which was
@@ -21,35 +22,21 @@ inspired by [grasshopper-mcp](https://github.com/alfredatnycu/grasshopper-mcp) b
 
 ## Install
 
-1. **Plugin.** In Rhino 8, run `PackageManager`, search for **Hyperceps** and install it. Or download
-   `Hyperceps.gha` from the [latest release](https://github.com/yang-yibinn/hyperceps/releases/latest),
-   copy it into the Grasshopper Components folder (*File → Special Folders → Components Folder*),
-   unblock it (Windows: right-click → Properties → Unblock), and restart Rhino.
-2. **Connect** your AI app to `http://127.0.0.1:26930/mcp` (see [Connecting](#connecting)).
-3. **Drop the component** on your canvas: *Params → Util → Hyperceps*. Then ask for what you want in
-   plain language.
+1. Install Hyperceps with Rhino 8's **PackageManager**. For source builds, see [Building and testing](#building-and-testing).
+2. Drop **Params → Util → Hyperceps** onto a trusted canvas.
+3. [Connect your AI app](#connecting) to `http://127.0.0.1:26930/mcp`. Existing connections to this URL keep working.
 
-When the agent connects, the plugin asks it to read the guide before working on the canvas: the
-installed `hyperceps` skill if your app has it, otherwise the plugin's own copy
-(`gh_inspect(action='skill')`), which always matches the plugin's version.
+**Any process on this computer can call the tools, including scripts.** Use a
+trusted workstation and review [Security](SECURITY.md) before connecting.
 
-<details>
-<summary><strong>Optional: install the guide as a Claude skill</strong></summary>
+Before canvas work, Hyperceps asks the agent to read the built-in guide once per conversation,
+only the parts its task needs: `gh_inspect(action='skill', topic='read')` for questions, or
+`topic='edit'` before changes. Without a topic, `gh_inspect(action='skill')` and `gh://skill` give
+the whole guide. For a connection check alone, the agent can call `gh_inspect(action='connection')`
+directly.
 
-The guide is also released as a Claude skill, `hyperceps-skill.zip`, with the same version number as
-the plugin. Installing it is optional: Claude then loads it from its skill list instead of asking the
-plugin. If an installed skill is for a different version, the agent reads the plugin's copy instead and
-tells you once, so update or remove the skill when you update the plugin.
-
-- **Claude Code** (including the Claude desktop app's Code tab): unzip it so that the `hyperceps`
-  folder sits in `~/.claude/skills` (on Windows `%USERPROFILE%\.claude\skills`). Or download and
-  unzip in one command, which also replaces an older copy. Windows (PowerShell):
-  `Invoke-WebRequest "https://github.com/yang-yibinn/hyperceps/releases/latest/download/hyperceps-skill.zip" -OutFile "$env:TEMP\hyperceps-skill.zip" -UseBasicParsing; Expand-Archive -Force "$env:TEMP\hyperceps-skill.zip" "$env:USERPROFILE\.claude\skills"`
-  macOS (Terminal):
-  `mkdir -p ~/.claude/skills && curl -sL -o /tmp/hyperceps-skill.zip https://github.com/yang-yibinn/hyperceps/releases/latest/download/hyperceps-skill.zip && unzip -oq /tmp/hyperceps-skill.zip -d ~/.claude/skills`
-- **Claude on the web or the desktop chat:** upload the zip as a custom skill under Skills in
-  Claude's settings.
-</details>
+The plugin is all you need to install. If you previously installed the Hyperceps Claude skill,
+you can remove that copy. The optional `hyperceps-skill.zip` remains available for compatibility.
 
 ## What it adds to Cordyceps
 
@@ -58,14 +45,16 @@ tells you once, so update or remove the skill when you update the plugin.
 | **`gh_batch`** | Many edits in one call: components, values, wires, inserts into existing wires, disconnections, deletions, groups and port settings. Everything is checked first and nothing changes if anything is wrong (every problem comes back at once, with a likely fix). The batch is one undo step, the solver is paused and solves once, and new objects are laid out left to right. `options.watch` returns the item counts of the outputs you name, so a block is built and checked in one call. |
 | **`gh_canvas(action='outline')`** | The canvas in one short call: each group with what flows in and out (with item counts), the sliders, and the errors. `group=` shows how one group is wired, `group='network'` a whole network on a canvas without groups, and `id=` what is around one object. Every name it shows works as an id in every tool. |
 | **`gh_inspect(action='tree')`** | Branch paths and item counts of any outputs, several at once, with notes on the usual data-tree mistakes. |
+| **`gh_inspect(action='settings')`** | Reads the formulas in Expression components and the positions in Point On Curve components, several at once, without solving. |
 | **`gh_document(action='sweep')`** | A slider, value list or toggle tried at several values in one call: item counts (and how many are empty), a short preview, errors and solve time per value, and the control put back. |
 | **`gh_script` `edit` and `solve=true`** | `edit` changes only the passages you send, so a long script is never sent again in full; `solve=true` returns the script's results and messages in the same call. |
 | **A busy Grasshopper answers** | While Grasshopper is solving, a call waits up to 15 s, then says what is solving and for how long, instead of hanging until the AI app gives up. |
 | **Names everywhere** | Every tool takes the names `gh_batch` uses: refs, unique nicknames and short GUID prefixes, not only full GUIDs. |
-| **Agent guidance** | The guide (built into the plugin, and released as a Claude skill), the connection note, tool descriptions and in-result hints steer the agent to work this way without being asked. |
+| **Agent guidance** | The built-in guide, connection note, tool descriptions and hints teach agents how to work in a few validated calls. |
 | **Lichen Thalli** | With [Lichen](https://github.com/yang-yibinn/Lichen) installed, the outline shows each Thallus with its author's description and properties. Hyperceps never changes a Thallus. |
 
-The tool names, inputs and outputs Cordyceps already had are unchanged.
+The tools Cordyceps already had keep their names, inputs and outputs. A few replies gain a line,
+such as a hint to use `gh_batch` or a note that `recompute` released Data Dams.
 
 ## Benchmark
 
@@ -111,6 +100,7 @@ are empty, and in the second round its agent answered correctly.
 An earlier pair on the first row's request, with a Hyperceps pre-release before `outline` and `sweep`, gave
 2.2x fewer tokens (raw total), 1.6x fewer turns and 2.6x fewer calls; its cost-weighted figure isn't
 available. These are single pairs, with one model and one app version at a time; that is their limit.
+They were run with Hyperceps 1.0 and 1.1; 1.1.4 has not been compared with Cordyceps.
 
 ## Connecting
 
@@ -127,16 +117,17 @@ claude mcp add --scope user --transport http hyperceps http://127.0.0.1:26930/mc
 <details>
 <summary><strong>Claude Desktop</strong></summary>
 
-Claude Desktop uses stdio transport, so it needs the `mcp-remote` bridge (requires
-[Node.js](https://nodejs.org/)). Add to `claude_desktop_config.json` (macOS:
-`~/Library/Application Support/Claude/`, Windows: `%APPDATA%\Claude\`) and restart Claude Desktop:
+Keep your existing `mcp-remote` connection. For a new connection, install [Node.js](https://nodejs.org/)
+and add the following entry to `claude_desktop_config.json` under `%APPDATA%\Claude` on Windows
+or `~/Library/Application Support/Claude/` on macOS. Restart Claude Desktop. This example pins the
+bridge version used in the local connection tests.
 
 ```json
 {
   "mcpServers": {
     "hyperceps": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "http://127.0.0.1:26930/mcp"]
+      "args": ["-y", "mcp-remote@0.19.0", "http://127.0.0.1:26930/mcp"]
     }
   }
 }
@@ -169,7 +160,7 @@ Claude Desktop uses stdio transport, so it needs the `mcp-remote` bridge (requir
 | `gh_wire` | Connections |
 | `gh_document` | Save, clear, solver, `sweep`, snapshots, canvas and viewport capture |
 | `gh_script` | C# and Python script components (`edit` changes only the passages you send; `solve=true` returns what the script produced) |
-| `gh_inspect` | Connection probe, status, outputs, `tree`, data tracing, logs, and the agent's guide (`skill`) |
+| `gh_inspect` | Connection probe, status, outputs, `settings`, `tree`, data tracing, logs, and the agent's guide (`skill`) |
 | `rhino_scene` | Rhino objects, layers, selection, visibility |
 | `rhino_render` | Viewport, camera, materials, lighting, environments, render |
 
@@ -193,19 +184,21 @@ Hyperceps installs next to the original Cordyceps. Use one of the two on a canva
 
 - Rhino 8.21 or later (.NET 8). Tested on Windows; macOS should work as it does for Cordyceps, but is
   untested
-- Any MCP client; the guide comes with the plugin. Built and measured with Claude (Claude Code and the
-  Claude desktop app)
+- A local MCP client. Direct HTTP connections require no additional runtime. The Claude Desktop
+  setup uses Node.js and `mcp-remote`.
 
 ## Troubleshooting
 
 | Problem | Solution |
 | --- | --- |
-| Plugin won't load | Check Rhino 8.21+. A manually installed `.gha` must be unblocked (Windows) or have its quarantine flag cleared (macOS); the Package Manager does this for you. |
-| Can't connect | Is the Hyperceps component on the open canvas? Check the port (26930). |
-| The agent works without the guide | Ask it to call `gh_inspect(action='skill')` first. If you installed the skill, keep it at the plugin's version, or remove it. |
+| Plugin won't load | Check Rhino 8.21+ and install from the Package Manager. Check with IT before using manual builds. |
+| Can't connect | Check that the component is running and the app uses `127.0.0.1` and the configured port (default 26930). |
+| The agent works without the guide | Ask it to read the running plugin's guide with `gh_inspect(action='skill')` before canvas work. |
 | Component not found | `gh_canvas(action='outline')` shows every object's name; names work in every tool. |
 
 ## Building and testing
+
+The test suite needs .NET 8. The transport tests start temporary loopback listeners.
 
 ```bash
 dotnet build src/Cordyceps/Cordyceps.csproj -c Release   # Release only; lands in releases/Hyperceps.gha
@@ -220,10 +213,9 @@ Python 3.10+: `python -m venv .venv`, then `.venv\Scripts\pip install -r tests\r
 to press Ctrl+Z). The `thallus` check runs on a separate hand-made file with Lichen Thalli:
 `--scratch scratch\hyperceps-thallus.gh --only thallus`.
 
-Release files (Yak package, `Hyperceps.gha`, `hyperceps-skill.zip`) come from
-`powershell -ExecutionPolicy Bypass -File scripts\package.ps1`, which builds, tests and checks that the
-plugin and the skill carry the same version. The skill in `skills/hyperceps` is also built into the
-plugin, so the two are always the same text.
+Run `scripts/package.ps1` on Windows with Rhino 8 and Yak installed to build and test the plugin.
+It writes the Yak package, plugin, skill zip, NuGet build inventory and `SHA256SUMS` under
+`artifacts/`. The skill in `skills/hyperceps` is also built into the plugin.
 
 ## Credits and license
 

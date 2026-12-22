@@ -153,7 +153,7 @@ namespace Cordyceps.Tools.Unified
                 names = JArray.Parse(s).Select(t => t.Type == JTokenType.String ? t.Value<string>().Trim() : null).ToList();
                 if (names.Any(string.IsNullOrEmpty))
                 {
-                    error = "'watch' as a list must hold output names, e.g. [\"DIAGONALS\", \"chk.out\"]";
+                    error = "'watch' as a list must hold output names, e.g. [\"DIAGONALS\", \"checker.report\"]";
                     return false;
                 }
                 return true;

@@ -32,6 +32,13 @@ total and the cheapest, output the dearest. "Cost-weighted" weighs each kind by 
 ratios (COST_WEIGHTS: fresh input 1, cache write 1.25, cache read 0.1, output 5; an account's actual
 prices may differ), in input-token equivalents.
 
+Guide: each read of the built-in guide (gh_inspect(action='skill'), with its topic, or the gh://skill
+resource) with its characters and their share of all Grasshopper reply characters. The cache write of
+the next model turn holds the guide and whatever arrived with it, so it is an upper bound for the
+guide's tokens. A read "with no other work" is one whose model turn made no other tool call besides
+the app's own task list and wrap-up: that read cost a turn of its own. The Claude Code Skill tool is
+not counted.
+
 Scripts: gh_script calls are followed per script component. A full write is set, or configure with
 code; an edit is action='edit' (Hyperceps), measured by the length of its edits text. A read-back is
 a get or info of a script the agent wrote or edited earlier in the same run. "Code sent" is the code
@@ -62,6 +69,8 @@ COST_WEIGHTS_TEXT = "fresh input 1, cache write 1.25, cache read 0.1, output 5"
 
 def cost_weighted(totals):
     return sum(totals.get(kind, 0) * w for kind, w in COST_WEIGHTS.items())
+# The app's own bookkeeping (task list, wrap-up): a turn holding only these and a guide read did no other work.
+APP_TOOLS = ("mcp__ccd_", "TodoWrite", "TaskCreate", "TaskUpdate")
 PLUGIN_NAMES = {"cordyceps": "Cordyceps", "hyperceps": "Hyperceps"}   # any other server is shown by its own name
 
 
@@ -361,11 +370,22 @@ def measure(records, request=None, last=None):
                 if isinstance(b, dict) and b.get("type") == "tool_result":
                     results[b.get("tool_use_id")] = (result_text(b), bool(b.get("is_error")))
 
+    result_at = {}   # tool_use id -> index of the record that carried its result
+    for idx in range(start, end):
+        content = (records[idx].get("message") or {}).get("content")
+        if records[idx].get("type") == "user" and isinstance(content, list):
+            for b in content:
+                if isinstance(b, dict) and b.get("type") == "tool_result":
+                    result_at.setdefault(b.get("tool_use_id"), idx)
+
     rounds = []
     turns, turn_round = {}, {}
     tools = collections.Counter()
     scripts = ScriptLog()
     compactions = []
+    guide = []                                # one entry per guide read (gh_inspect skill or gh://skill)
+    turn_work = collections.defaultdict(int)  # model turn -> tool calls other than the guide and the app's own
+    gh_chars = 0                              # characters of every Grasshopper reply
     for idx in range(start, end):
         rec = records[idx]
         if idx in starts:
@@ -400,6 +420,17 @@ def measure(records, request=None, last=None):
                 tools[label] += 1
                 here["tools"][label] += 1
                 parts = name.split("__")
+                is_gh = len(parts) >= 3 and parts[0] == "mcp" and parts[1].startswith(("cordyceps", "hyperceps"))
+                is_guide = (is_gh and parts[2] == "gh_inspect" and str(action or "").lower() == "skill") or (
+                    name.endswith("ReadMcpResourceTool") and str(inp.get("uri") or "").startswith("gh://skill"))
+                reply, _ = results.get(block.get("id"), ("", False))
+                if is_gh:
+                    gh_chars += len(reply)
+                if is_guide:
+                    guide.append({"topic": "gh://skill" if not is_gh else str(inp.get("topic") or "").strip() or "whole",
+                                  "chars": len(reply), "turn": key, "result_at": result_at.get(block.get("id"))})
+                elif not name.startswith(APP_TOOLS):
+                    turn_work[key] += 1
                 if len(parts) >= 3 and parts[0] == "mcp" and parts[1].startswith(("cordyceps", "hyperceps")) \
                         and parts[2] == "gh_script":
                     text_, err = results.get(block.get("id"), ("", False))
@@ -438,8 +469,23 @@ def measure(records, request=None, last=None):
         rd["sent"] = scripts.rounds[n]["sent"]
         rd["size"] = scripts.rounds[n]["size"]
 
+    # The guide: whether it was asked for in a turn of its own (no other tool call in that model turn
+    # but the app's own task list and wrap-up), and how much the next model turn wrote to the cache, which holds the guide and
+    # anything else that arrived with it (an upper bound for the guide's tokens).
+    for g in guide:
+        g["alone"] = turn_work.get(g["turn"], 0) == 0
+        g["cache_write"] = None
+        for idx in range(g["result_at"] + 1 if g["result_at"] is not None else end, end):
+            msg = records[idx].get("message") or {}
+            if records[idx].get("type") == "assistant" and isinstance(msg.get("usage"), dict):
+                g["cache_write"] = msg["usage"].get("cache_creation_input_tokens") or 0
+                break
+
     totals = token_totals(turns)
     return {
+        "guide": guide,
+        "guide_chars": sum(g["chars"] for g in guide),
+        "gh_chars": gh_chars,
         "request": text,
         "rounds": rounds,
         "seconds": sum(rd["seconds"] for rd in rounds),
@@ -488,6 +534,28 @@ def compaction_text(m):
         f"round {x['round']}, {x['trigger']}" + (f", {x['before']:,} tokens before" if x["before"] else "") for x in c) + ")"
 
 
+def guide_text(m):
+    """One line on the guide: reads, topics, characters, their share of Grasshopper replies, the cache
+    write on the turn each arrived, and how many were asked for in a model turn of their own."""
+    g = m["guide"]
+    if not g:
+        return f"Guide: not read ({m['gh_chars']:,} characters of Grasshopper replies)"
+    share = f"{m['guide_chars'] / m['gh_chars']:.0%} of {m['gh_chars']:,}" if m["gh_chars"] else "-"
+    writes = ", ".join(f"{x['cache_write']:,}" if x["cache_write"] is not None else "?" for x in g)
+    alone = sum(1 for x in g if x["alone"])
+    return (f"Guide: {len(g)} read{'s' if len(g) > 1 else ''} ({', '.join(x['topic'] for x in g)}), "
+            f"{m['guide_chars']:,} characters ({share} characters of Grasshopper replies); "
+            f"cache write on the turn it arrived: {writes} tokens (an upper bound); "
+            f"asked for in a model turn with no other work: {alone}")
+
+
+def guide_cell(m):
+    g = m["guide"]
+    if not g:
+        return "-"
+    return f"{len(g)}: {'+'.join(x['topic'] for x in g)} ({chars(m['guide_chars'])}, {sum(1 for x in g if x['alone'])} alone)"
+
+
 def print_run(m, meta):
     print(f"Request: {' '.join(m['request'].split())[:120]}")
     if meta:
@@ -508,6 +576,7 @@ def print_run(m, meta):
     print(f"Cost-weighted: {m['weighted']:,.0f} input-token equivalents ({COST_WEIGHTS_TEXT}); "
           f"output is {t['output_tokens'] * COST_WEIGHTS['output_tokens'] / m['weighted']:.0%} of it" if m["weighted"] else "Cost-weighted: -")
     print(f"Summarized (compacted): {compaction_text(m)}")
+    print(guide_text(m))
 
     if len(rounds) > 1:
         print()
@@ -540,8 +609,8 @@ def print_run(m, meta):
             print(f"  - {f}")
 
 
-TABLE_HEAD = ("| Run | Plugin | Rounds | Time | Turns | Grasshopper calls | Total tokens | Output tokens | Cost-weighted | Full writes (chars) "
-              "| Edits (chars) | Code sent / size | Largest script | Own read-backs | Compacted |")
+TABLE_HEAD = ("| Run | Plugin | Rounds | Time | Turns | Grasshopper calls | Guide reads | Total tokens | Output tokens | Cost-weighted "
+              "| Full writes (chars) | Edits (chars) | Code sent / size | Largest script | Own read-backs | Compacted |")
 
 
 def table_row(label, m):
@@ -551,7 +620,7 @@ def table_row(label, m):
                         f"{ratio(s['sent'], s['final_size'])} | {s['largest_lines']} lines | {s['readbacks']}")
     else:
         script_cells = "- | - | - | - | -"
-    return (f"| {label} | {m['plugin']} | {len(m['rounds'])} | {mmss(m['seconds'])} | {m['turns']} | {m['gh']} | "
+    return (f"| {label} | {m['plugin']} | {len(m['rounds'])} | {mmss(m['seconds'])} | {m['turns']} | {m['gh']} | {guide_cell(m)} | "
             f"{tokens(m['processed'])} | {tokens(m['output'])} | {tokens(m['weighted'])} | {script_cells} | {len(m['compactions']) or 'no'} |")
 
 
@@ -584,7 +653,7 @@ def print_table(rows):
             if counted:
                 pairs.append((task, a, b))
             print(f"| **{task}: {la} / {lb}**{'' if counted else ' (not in the ranges)'} | | | {cells['seconds']} | "
-                  f"{cells['turns']} | {cells['gh']} | {cells['processed']} | {cells['output']} | {cells['weighted']} | | | | | | |")
+                  f"{cells['turns']} | {cells['gh']} | | {cells['processed']} | {cells['output']} | {cells['weighted']} | | | | | | |")
     if len(pairs) > 1:
         print()
         print(f"Across {len(pairs)} tasks where both runs were done, first run / second run:")

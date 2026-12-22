@@ -423,7 +423,9 @@ namespace Cordyceps.Core.Outline
                 g => g.Name == name,
                 g => string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase),
                 g => BatchNames.LooksLikeGuidPrefix(name) && g.Id.StartsWith(name.ToLowerInvariant(), StringComparison.Ordinal),
-                g => g.Name != null && g.Name.StartsWith(name, StringComparison.OrdinalIgnoreCase)
+                g => g.Name != null && g.Name.StartsWith(name, StringComparison.OrdinalIgnoreCase),
+                // Accept the printed label only after existing names, IDs and name prefixes.
+                g => string.IsNullOrWhiteSpace(g.Name) && string.Equals(g.Title, name, StringComparison.OrdinalIgnoreCase)
             })
             {
                 var hits = m.Groups.Where(match).ToList();

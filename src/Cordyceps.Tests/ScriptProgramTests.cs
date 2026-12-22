@@ -217,7 +217,8 @@ namespace Cordyceps.Tests
 
             Assert.False(result.Rebuilt);
             Assert.Contains("language not ready", result.Reason);
-            Assert.Contains("gh_inspect", result.Reason);
+            Assert.Contains("gh_canvas(action='outline', id=...)", result.Reason);
+            Assert.Contains("gh_inspect(action='outputs', id=...)", result.Reason);
         }
 
         [Fact]

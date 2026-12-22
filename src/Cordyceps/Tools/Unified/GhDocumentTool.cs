@@ -79,7 +79,8 @@ namespace Cordyceps.Tools.Unified
                     Tips = new[]
                     {
                         "If a solution is already running you get success=false with solving=true and solving_since — wait for it to finish and call again, do not retry in a tight loop.",
-                        "Use gh_inspect(action='connection') to see whether the host is busy solving or blocked by a modal dialog."
+                        "Use gh_inspect(action='connection') to see whether the host is busy solving or blocked by a modal dialog.",
+                        "It releases Data Dams, as Grasshopper's own Recompute (F5) does: everything after them takes the current data, finished or not. The reply's dataDams line says how many. A gh_batch solves by itself and leaves dams set to release on a click closed."
                     }
                 },
                 ["sweep"] = new ActionInfo
@@ -88,13 +89,14 @@ namespace Cordyceps.Tools.Unified
                     Description = "Move one number slider, value list or toggle through a list of values, solving at each, and report the watched outputs' item counts (with how many are empty, and a short preview of text and number outputs), the canvas's errors and warnings and the solve time; then put the control back. One call instead of a set + read per value",
                     Required = new[] { "id" },
                     Optional = new[] { "values", "watch" },
-                    Example = "action='sweep', id='DIVISION COUNT', values='[5,7,8,9]', watch='[\"DIAGONALS\", \"checker.out\"]'",
+                    Example = "action='sweep', id='DIVISION COUNT', values='[5,7,8,9]', watch='[\"DIAGONALS\", \"checker.report\"]'",
                     Tips = new[] {
                         "id and watch take gh_batch's names (ref, unique nickname, GUID prefix); a watch entry may be 'obj.port', and a component without a port watches all its outputs",
                         "values is a JSON list: slider numbers (in range; rounded to the slider's decimals, with a note), value-list item names (or 0-based indices), or true/false for a toggle. Leave it out to try every value of a toggle, a value list, or a whole-number slider with at most 20 steps",
                         "Everything is checked first; nothing changes if a value or name is wrong. At most 20 values and 10 watched outputs per call; it stops after about 45 s and reports what it has",
                         "When a value or the control's own value solves in over 5 s, the sweep has run over 15 s, or a value failed, the control is set back and Grasshopper re-solves it after the answer ('restored' says so), so the call doesn't wait for that solve. A sweep sent during a solve waits for it (up to 15 s), as gh_batch does, then runs",
-                        "The control is always put back and solved again, even if a solve fails. No undo step is recorded; Grasshopper may still mark the file as changed",
+                        "Check success, stopped, results and restored. When every requested value and the restore are complete and results are as expected, skip a repeat outline. A deferred solve is still pending",
+                        "Even after a failure the sweep tries to put the control back and solve again. No undo step is recorded. Grasshopper may mark the file as changed",
                         "Refused while the solver is off: it stays off unless the user agrees to turn it on"
                     }
                 },
@@ -187,7 +189,7 @@ namespace Cordyceps.Tools.Unified
             _context = context;
         }
 
-        [McpServerTool, Description("Document operations. To check a definition across slider (or value list, toggle) values, use action='sweep': one call sets each value, solves, reports the watched outputs and puts the control back. Actions: info|save|clear|solver|recompute|sweep|undo|redo|snapshot|revert|snapshots|snapshot_delete|capture_canvas|capture_viewport|capture_region|capture_views|help")]
+        [McpServerTool, Description("Document operations. To check a definition across slider (or value list, toggle) values, use action='sweep': one call sets each value, solves, reports the watched outputs and puts the control back. recompute releases Data Dams, as F5 does; changes made with gh_batch are already solved and don't need it. Actions: info|save|clear|solver|recompute|sweep|undo|redo|snapshot|revert|snapshots|snapshot_delete|capture_canvas|capture_viewport|capture_region|capture_views|help")]
         public string GhDocument(
             [Description("Action to perform")] string action,
             [Description("File path for save/capture")] string path = null,
@@ -438,13 +440,13 @@ namespace Cordyceps.Tools.Unified
                 if (!ToolHelpers.TryGetActiveDocument(_context, out var doc, out var error))
                     return ToolHelpers.ErrorResponse(error);
 
+                int dams = DamsReleasedByRecompute(doc);
                 ToolHelpers.ClusterSafeRecompute(doc);
 
-                return JsonConvert.SerializeObject(new
-                {
-                    success = true,
-                    recomputed = true
-                });
+                var response = new Dictionary<string, object> { ["success"] = true, ["recomputed"] = true };
+                var damNote = DataDamNote.ForRecompute(dams);
+                if (damNote != null) response[DataDamNote.Field] = damNote;
+                return JsonConvert.SerializeObject(response);
             });
         }
 

@@ -27,6 +27,7 @@ namespace Cordyceps.Tools.Batch
 
         [McpServerTool, McpInputSchema("Cordyceps.Tools.Batch.GhBatchSchema.json")]
         [Description("Apply many Grasshopper canvas edits in ONE call. Use it whenever a request needs two or more changes; build large work one block per batch and check each block before the next. "
+            + "Before your first batch, load the guide's editing topics: gh_inspect(action='skill', topic='edit'), or topic='batch,trees' if you already read topic='read'. "
             + "Create components (exact name, 'Category/Name' or GUID; or panel/slider/valueList/toggle/param shortcuts), set values, insert components into existing wires, add and remove wires, delete, and group. "
             + "Order: delete, disconnect, create, set, insert, wires, groups, then one solve. Everything is checked first and all errors come back at once; then the batch is applied as one undo step with the solver paused, and solved once. "
             + "Entries name each other by ref; refs keep working in later batches. Name existing objects by nickname or GUID prefix. A port is 'obj.port' (index, name or nickname). "

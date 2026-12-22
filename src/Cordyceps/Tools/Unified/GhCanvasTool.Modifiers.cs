@@ -94,7 +94,9 @@ namespace Cordyceps.Tools.Unified
                 if (changed.Count > 0)
                 {
                     // ExpireSolution(false) — never (true), which breaks cluster editing. The
-                    // owning object is expired so downstream recomputes with the new structure.
+                    // port is expired so it collects its data again with the new setting, and its
+                    // owner so downstream recomputes with the new structure.
+                    target.ExpireSolution(false);
                     var owner = (obj as IGH_ActiveObject) ?? (target as IGH_ActiveObject);
                     owner?.ExpireSolution(false);
                 }

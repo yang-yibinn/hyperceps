@@ -29,7 +29,7 @@ $body = @{
 } | ConvertTo-Json -Depth 10 -Compress
 
 try {
-    $r = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/mcp" -Method Post -Headers $headers -ContentType "application/json" -Body $body -TimeoutSec 30
+    $r = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/mcp" -Method Post -Headers $headers -ContentType "application/json" -Body $body -TimeoutSec 30 -MaximumRedirection 0
 } catch {
     Write-Output "Nothing is answering on port $Port. Is Rhino open with the component on a canvas?"
     exit 1
@@ -43,6 +43,10 @@ if ($Reset) {
 
 $calls = @()
 foreach ($e in $log.entries) {
+    if ($e.message -match '^Tool call: (\w+)$') {
+        $calls += [pscustomobject]@{ Time = $e.time; Tool = $Matches[1]; Action = "" }
+        continue
+    }
     if ($e.message -notmatch '^Received: .*"tools/call"') { continue }
     # The log keeps the first 200 characters of each request; the tool name is normally near the start.
     $name = if ($e.message -match '"name"\s*:\s*"([^"]+)"') { $Matches[1] } else { "(name cut off in the log)" }
@@ -50,7 +54,7 @@ foreach ($e in $log.entries) {
     $calls += [pscustomobject]@{ Time = $e.time; Tool = $name; Action = $action }
 }
 # The last call is this script reading the log.
-if ($calls.Count -gt 0 -and $calls[-1].Tool -eq "gh_inspect" -and $calls[-1].Action -eq "log") {
+if ($calls.Count -gt 0 -and $calls[-1].Tool -eq "gh_inspect" -and $calls[-1].Action -in @("log", "")) {
     $calls = if ($calls.Count -gt 1) { @($calls[0..($calls.Count - 2)]) } else { @() }
 }
 

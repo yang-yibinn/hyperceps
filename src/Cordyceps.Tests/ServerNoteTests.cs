@@ -27,8 +27,10 @@ namespace Cordyceps.Tests
         {
             var note = ServerNote.Text("1.1.0");
             Assert.StartsWith(SkillPairing.Header("1.1.0"), note);
-            Assert.True(note.IndexOf(SkillText.Call, StringComparison.Ordinal) is int i && i > 0 && i < 600,
-                "the note should name gh_inspect(action='skill') in its first lines");
+            Assert.True(note.IndexOf(SkillText.ReadCall, StringComparison.Ordinal) is int i && i > 0 && i < 600,
+                "the note should name gh_inspect(action='skill', topic='read') in its first lines");
+            Assert.True(note.IndexOf("topic='edit'", StringComparison.Ordinal) is int e && e > 0 && e < 600,
+                "the note should name topic='edit' in its first lines");
         }
 
         [Theory]

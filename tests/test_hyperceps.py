@@ -33,6 +33,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import sys
 import time
 import urllib.request
@@ -297,7 +298,7 @@ async def specials(gh):
     expect(not r["ok"] and "outside the range" in " ".join(r["errors"]), "a value outside the range is an error", r)
 
 
-@check("values", "A value set on an input replaces what it held, including the input's default")
+@check("values", "A value set on an input replaces what it held, including the input's default; clearing it takes effect at once")
 async def values(gh):
     await gh.clear()
     # Series' Start (0), Step (1) and Count (10) inputs hold defaults; setting must replace them.
@@ -315,8 +316,14 @@ async def values(gh):
     out = (await gh.outputs(ser_id))[0]
     expect(out["count"] == 2 and [float(v) for v in out["preview"]] == [10.0, 11.0], "existing Series should now give 10, 11", out)
 
+    # Clearing a stored value: the solved Series must not keep using the old Count.
+    r = await gh.batch(set=[{"target": "ser.Count", "value": None}])
+    expect(r["ok"], "clearing a stored value failed", r)
+    out = (await gh.outputs(ser_id))[0]
+    expect(out["count"] == 0, "a Series without a Count should give nothing; the cleared value is still in use", out)
 
-@check("modifiers", "Input and output port settings (graft, flatten, simplify, reverse) are applied")
+
+@check("modifiers", "Input and output port settings (graft, flatten, simplify, reverse) are applied, and take effect at once on a component that has already solved")
 async def modifiers(gh):
     await gh.clear()
     r = await gh.batch(components=[
@@ -347,6 +354,23 @@ async def modifiers(gh):
 
     r = await gh.batch(components=[{"ref": "x", "type": "List Item", "inputModifiers": {"i": ["graft", "flatten"]}}])
     expect(not r["ok"] and "exclude each other" in " ".join(r["errors"]), "graft + flatten is an error", r)
+
+    # On a wired component that has already solved, a changed setting must reach the result in the next
+    # solve, with nothing upstream changed. Three numbers in one list add up to 1 sum; grafted, to 3.
+    r = await gh.batch(components=[{"ref": "mod_nums", "panel": "1\n2\n3"}, {"ref": "mod_a", "type": "Mass Addition"},
+                                   {"ref": "mod_b", "type": "Mass Addition"}],
+                       wires=[["mod_nums", "mod_a.0"], ["mod_nums", "mod_b.0"]], options={"watch": ["mod_a.0", "mod_b.0"]})
+    expect(r["ok"] and all(line.split(" ", 1)[1].startswith("1 ") for line in r["watch"]), "each Mass Addition should give 1 sum", r)
+    r = await gh.batch(set=[{"target": "mod_a", "inputModifiers": {"0": "graft"}}], options={"watch": ["mod_a.0"]})
+    by_batch = r["watch"][0]
+    m = await gh.call("gh_canvas", action="modifier", id="mod_b", side="input", param="0", mapping="graft")
+    expect(m["success"] and m["changed"] == ["mapping"], "gh_canvas modifier should graft the input", m)
+    r = await gh.batch(components=[{"ref": "mod_other", "panel": "x"}], options={"watch": ["mod_b.0"]})  # an unrelated solve
+    by_canvas = r["watch"][0]
+    expect("3 in 3 branches" in by_batch and "3 in 3 branches" in by_canvas,
+           "a grafted input should give 3 sums in 3 branches at once", {"gh_batch": by_batch, "gh_canvas modifier": by_canvas})
+    r = await gh.batch(set=[{"target": "mod_a", "inputModifiers": {"0": []}}], options={"watch": ["mod_a.0"]})
+    expect(r["watch"][0].startswith("mod_a.0 1 "), "clearing the graft should give 1 sum again", r["watch"])
 
 
 @check("insert", "insert puts a component into an existing wire; inserting on a wire that doesn't exist is an error")
@@ -574,6 +598,29 @@ async def solver(gh):
             await gh.call("gh_document", action="solver", enabled="true")
 
 
+@check("dams", "recompute releases Data Dams, like F5, and says so; without dams its reply is unchanged")
+async def dams(gh):
+    await gh.clear()
+    r = await gh.call("gh_document", action="recompute")
+    expect(r["success"] and r["recomputed"] and "dataDams" not in r, "without dams the reply should not mention them", r)
+    r = await gh.batch(components=[{"ref": "dam_in", "panel": "1"}, {"ref": "dam", "type": "Data Dam"}], wires=[["dam_in", "dam.0"]])
+    expect(r["ok"], "setup failed", r)
+    r = await gh.batch(set=[{"target": "dam_in", "panel": "2"}])
+    expect(r["ok"], "changing the panel before the dam failed", r)
+    r = await gh.call("gh_document", action="recompute")
+    expect(r["success"] and r.get("dataDams", "").startswith("Released 1 Data Dam:"), "recompute should say it released the dam", r)
+    out = (await gh.outputs("dam"))[0]
+    expect(out["count"] == 1 and out["preview"] == ["2"], "after a recompute the dam should pass on the current value, 2", out)
+    tools = {t.name: t for t in (await gh.session.list_tools()).tools}
+    expect("recompute releases Data Dams" in tools["gh_document"].description, "gh_document's description should warn about dams")
+    await gh.call("gh_document", action="solver", enabled="false")
+    try:
+        r = await gh.call("gh_document", action="recompute")
+        expect("dataDams" not in r, "with the solver off nothing is released, so nothing should be said", r)
+    finally:
+        await gh.call("gh_document", action="solver", enabled="true")
+
+
 @check("performance", "300 components and 500 wires apply in under 5 seconds, excluding solve")
 async def performance(gh):
     await gh.clear()
@@ -637,7 +684,44 @@ async def tree(gh):
     expect(len(json.dumps(res)) < 2000, "tree results should be compact")
 
 
-@check("outline", "outline reads the canvas in one call: groups and what crosses their borders, a group's wiring, the objects outside groups, what is around one object, a canvas without groups and one of its networks")
+@check("settings", "settings reads Expression and Point On Curve together and keeps valid results on error")
+async def settings(gh):
+    await gh.clear()
+    # Select the built-ins by type GUID even when another plugin uses the same display name.
+    r = await gh.batch(components=[
+        {"ref": "expr", "type": "9df5e896-552d-4c8c-b9ca-4fc147ffa022"},
+        {"ref": "pt_on_curve", "type": "7f6a9d34-0470-4bb7-aadd-07496bcbe572"},
+        {"ref": "other", "panel": "unsupported"},
+    ])
+    expect(r.get("ok"), "could not create settings fixtures", r)
+    before = await gh.listing()
+    point = await gh.by_prefix(r["created"]["pt_on_curve"])
+    formula = await gh.by_prefix(r["created"]["expr"])
+    targets = ["expr", r["created"]["pt_on_curve"]]
+    both = await gh.call("gh_inspect", action="settings", id=json.dumps(targets))
+    expect(both.get("success") and not both["_isError"] and len(both["settings"]) == 2,
+           "settings should read two objects at once", both)
+    expr, pt = both["settings"]
+    expect([expr["target"], pt["target"]] == targets and formula["id"].startswith(expr["id"])
+           and point["id"].startswith(pt["id"]), "settings must identify the targets in order", both)
+    expect(isinstance(expr.get("expression"), str) and expr["expression"].strip() and "parameter" not in expr,
+           "Expression should return its default formula", expr)
+    expect(pt.get("parameter") == 0.5 and "expression" not in pt,
+           "the new Point On Curve should be at its default midpoint", pt)
+    single = await gh.call("gh_inspect", action="settings", id=formula["id"])
+    expect(single.get("success") and single["settings"][0]["expression"] == expr["expression"],
+           "a full GUID should read the same formula", single)
+    mixed = await gh.call("gh_inspect", action="settings", id=json.dumps(["other", point["nickname"], "no_such_id"]))
+    expect(mixed.get("success") is False and mixed["_isError"] and len(mixed.get("errors", [])) == 2
+           and "only Expression and Point On Curve" in mixed["errors"][0]
+           and len(mixed.get("settings", [])) == 1 and mixed["settings"][0]["parameter"] == pt["parameter"],
+           "a nickname should still resolve alongside unsupported and missing targets", mixed)
+    invalid = await gh.call("gh_inspect", action="settings", id='["expr", null]')
+    expect(invalid["_isError"] and "id[1]" in invalid.get("error", ""), "invalid list should be refused", invalid)
+    expect(same_listing(before, await gh.listing()), "settings must leave the canvas unchanged")
+
+
+@check("outline", "outline reads groups and networks, reopens unnamed groups by label, and covers a groupless canvas with ungrouped alone")
 async def outline(gh):
     await gh.clear()
     r = await gh.batch(
@@ -703,6 +787,21 @@ async def outline(gh):
     expect(any(" Series" in l for l in around["objects"]) and "O COUNT" in around.get("fedFrom", ""),
            "around, depth 1: Series is shown, and what feeds it beyond that is named", around)
 
+    # Copy the label from the overview, just as a client would. The bare ID still works.
+    created = await gh.call("gh_canvas", action="group_create", name="", ids=json.dumps(["O LOOSE"]))
+    expect(created["success"], "creating an unnamed group failed", created)
+    overview = await gh.call("gh_canvas", action="outline")
+    labels = [line.split(" · ", 1)[0] for line in overview.get("groups", []) if line.startswith("(unnamed group ")]
+    expect(len(labels) == 1, "expected one unnamed group label", overview)
+    detail = await gh.call("gh_canvas", action="outline", group=labels[0])
+    expect(detail["success"] and len(detail["groups"]) == 1, "the overview label should open its group", detail)
+    opened = detail["groups"][0]
+    expect(opened["group"] == labels[0] and created["id"].startswith(opened["id"])
+           and any('"O LOOSE"' in line for line in opened["objects"]), "the label opened the wrong group", opened)
+    both = await gh.call("gh_canvas", action="outline", group=json.dumps(["O INPUTS", labels[0], opened["id"]]))
+    expect(both["success"] and [g["group"] for g in both["groups"]] == ["O INPUTS", labels[0]],
+           "a list should open a named group and the unnamed group once, in order", both)
+
     # A canvas without groups is described by its networks.
     await gh.clear()
     r = await gh.batch(
@@ -734,6 +833,11 @@ async def outline(gh):
            "upstream first: N COUNT, Series (fed by N COUNT), N END", objs)
     same = await gh.call("gh_canvas", action="outline", group="network 1")
     expect(same["success"] and same["groups"][0]["objects"] == objs, "'network 1' should open the only network too", same)
+    all_items = await gh.call("gh_canvas", action="outline", group="ungrouped")
+    expect(all_items["success"], "ungrouped should work on a canvas without groups", all_items)
+    lines = all_items["groups"][0]["objects"]
+    expect(len(lines) == 4 and all(line in lines for line in objs) and any('"N NOTE"' in line for line in lines),
+           "ungrouped alone should show all three network objects and the loose panel once", lines)
     missing = await gh.call("gh_canvas", action="outline", group="network 2")
     expect(not missing["success"] and "group='network'" in missing["error"], "'network 2' should say there is one network", missing)
 
@@ -1157,15 +1261,20 @@ async def fixes(gh):
     expect(not bad["ok"] and any("the solve isn't counted" in e for e in bad["errors"]), "the time-limit error says the solve isn't counted", bad)
 
 
-@check("guidance", "The agent guidance reaches the AI app: descriptions, connection note, nudge after repeated single-step edits, hints")
+@check("guidance", "built-in guide first, guide topics, connection-only exception, consistent tool help, nudge and hints")
 async def guidance(gh):
     await gh.clear()
     expect("WORKING METHOD" in (gh.instructions or "") and "gh_batch" in gh.instructions, "connection note should carry the working method")
     first = (gh.instructions or "").splitlines()[0]
     expect(first.startswith("Hyperceps ") and ": MCP control" in first and "+build" not in first,
            "the connection note should open with 'Hyperceps <version>:'", first)
-    expect("GUIDE FIRST" in gh.instructions and '"hyperceps" skill' in gh.instructions and "gh_inspect(action='skill')" in gh.instructions,
-           "the connection note should ask for the guide: the installed skill, or gh_inspect(action='skill')")
+    header = gh.instructions.split("WORKING METHOD", 1)[0]
+    expect("GUIDE FIRST" in header and "call gh_inspect(action='skill', topic='read') once per conversation" in header
+           and "topic='edit' before changes" in header
+           and "even if a local skill is installed" in header and "If your app lists" not in header,
+           "every client should start canvas work with the running plugin's guide, read or edit topics", header)
+    expect("skip the guide and call gh_inspect(action='connection')" in header,
+           "a health check alone should skip the guide", header)
     sent = gh.instructions.replace("\r\n", "\n").replace("\n", "\r\n")
     expect(len(sent) <= 3900, f"the connection note should fit what Claude Code shows (4,096 characters); it is {len(sent)}")
 
@@ -1180,8 +1289,46 @@ async def guidance(gh):
     expect(f"This skill is for Hyperceps {version}." in text, f"the served skill should name the plugin's version {version}", text[:300])
     resource = await gh.session.read_resource("gh://skill")
     expect(body.rstrip() in resource.contents[0].text.replace("\r\n", "\n"), "the resource gh://skill should serve the same skill")
+    # topic= returns only the parts a task needs; no topic (above) is the whole guide.
+    for topic, has, lacks in (("read", ("## Start here", "## Topic `outline`"), ("## Topic `batch`",)),
+                              ("edit,scripts", ("## Start here", "## Topic `batch`", "## Topic `trees`", "## Topic `scripts`"), ("## Topic `sweep`",)),
+                              ("batch,trees", ("## Topic `batch`", "## Topic `trees`"), ("## Start here",))):
+        part = await gh.session.call_tool("gh_inspect", {"action": "skill", "topic": topic})
+        part_text = part.content[0].text.replace("\r\n", "\n")
+        expect(not part.is_error and part_text.startswith("The Hyperceps guide") and len(part_text) < len(text)
+               and all(h in part_text for h in has) and not any(h in part_text for h in lacks),
+               f"gh_inspect(action='skill', topic='{topic}') should return only {', '.join(has)}", part_text[:300])
+    unknown = await gh.call("gh_inspect", action="skill", topic="colours")
+    expect(unknown.get("success") is False and "'colours'" in unknown.get("error", ""),
+           "an unknown topic should be refused with the names that work", unknown)
+    # Each reply's tool, action, topic and size go to the plugin's log (Core/ReplyLog; tests/reply_log.py).
+    logged = [str(e.get("message", "")) for e in (await gh.call("gh_inspect", action="log", limit=40)).get("entries", [])]
+    expect(any(re.match(r"Tool reply: gh_inspect skill \(topic batch,trees\): \d+ characters, \d+ ms$", m) for m in logged)
+           and any(m.startswith("Tool reply: gh_inspect skill (topic colours): ") for m in logged),
+           "the log should record each reply's tool, action, topic and size", logged[-6:])
     tools = {t.name: t for t in (await gh.session.list_tools()).tools}
-    expect("two or more changes" in tools["gh_batch"].description, "gh_batch description should state when to use it")
+    expect("action='skill' once per conversation" in tools["gh_inspect"].description
+           and "topic='read'" in tools["gh_inspect"].description and "topic='edit'" in tools["gh_inspect"].description,
+           "inspection should point all clients to the embedded guide's read and edit topics")
+    expect("topic" in (tools["gh_inspect"].input_schema or {}).get("properties", {}),
+           "gh_inspect should publish its optional topic input")
+    expect(all("action='settings'" in source for source in (gh.instructions, text)),
+           "the connection note and guide should point to the settings action")
+    for tool, action, phrase in (
+        ("gh_canvas", "outline", "Combining it with a network repeats"),
+        ("gh_script", "configure", "Omit the built-in 'out'"),
+        ("gh_document", "sweep", "skip a repeat outline"),
+        ("gh_inspect", "status", "gh_canvas(action='outline')"),
+        ("gh_inspect", "settings", "Point On Curve"),
+    ):
+        help_result = await gh.call(tool, action="help")
+        entry = help_result.get("actions", {}).get(action, {})
+        expect(phrase in json.dumps(entry), f"{tool} {action} help should mention {phrase}", entry)
+    batch_text = tools["gh_batch"].description
+    expect("two or more changes" in batch_text, "gh_batch description should state when to use it")
+    # An agent that began with a question has read only topic='read'; gh_batch reminds it of the rest.
+    expect("topic='edit'" in batch_text and "topic='batch,trees' if you already read topic='read'" in batch_text,
+           "gh_batch description should send agents to the guide's editing topics first", batch_text)
     for name in ("gh_canvas", "gh_wire"):
         expect("gh_batch" in tools[name].description, f"{name} description should point to gh_batch")
 

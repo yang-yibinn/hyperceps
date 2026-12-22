@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
+    <NuGetAuditMode>all</NuGetAuditMode>
     <IsPackable>false</IsPackable>
     <!-- Run the net8.0 test host on a newer runtime when no .NET 8 runtime is installed.
          Only affects test execution; the shipping plugin (Cordyceps.csproj) stays net8.0. -->
@@ -25,6 +26,7 @@
     <Compile Include="..\Cordyceps\Core\JsonTypeConverter.cs" Link="JsonTypeConverter.cs" />
     <Compile Include="..\Cordyceps\Core\DocumentLock.cs" Link="DocumentLock.cs" />
     <Compile Include="..\Cordyceps\Core\InFlightRequests.cs" Link="InFlightRequests.cs" />
+    <Compile Include="..\Cordyceps\Core\Network\*.cs" LinkBase="Network" />
     <Compile Include="..\Cordyceps\Core\CommandStats.cs" Link="CommandStats.cs" />
     <Compile Include="..\Cordyceps\Core\ScriptDirective.cs" Link="ScriptDirective.cs" />
     <Compile Include="..\Cordyceps\Core\ScriptParamDefs.cs" Link="ScriptParamDefs.cs" />
@@ -61,11 +63,15 @@
     <Compile Include="..\Cordyceps\Core\Batch\*.cs" LinkBase="Batch" />
     <Compile Include="..\Cordyceps\Core\McpInputSchemaAttribute.cs" Link="McpInputSchemaAttribute.cs" />
     <Compile Include="..\Cordyceps\Core\TreeSummary.cs" Link="TreeSummary.cs" />
+    <Compile Include="..\Cordyceps\Core\ComponentSettings.cs" Link="ComponentSettings.cs" />
     <Compile Include="..\Cordyceps\Core\Outline\*.cs" LinkBase="Outline" />
     <Compile Include="..\Cordyceps\Core\Sweep\*.cs" LinkBase="Sweep" />
     <Compile Include="..\Cordyceps\Core\SkillPairing.cs" Link="SkillPairing.cs" />
     <Compile Include="..\Cordyceps\Core\SingleStepNudge.cs" Link="SingleStepNudge.cs" />
     <Compile Include="..\Cordyceps\Core\SkillText.cs" Link="SkillText.cs" />
+    <Compile Include="..\Cordyceps\Core\SkillTopics.cs" Link="SkillTopics.cs" />
+    <Compile Include="..\Cordyceps\Core\ReplyLog.cs" Link="ReplyLog.cs" />
+    <Compile Include="..\Cordyceps\Core\DataDamNote.cs" Link="DataDamNote.cs" />
     <Compile Include="..\Cordyceps\Core\ServerNote.cs" Link="ServerNote.cs" />
     <EmbeddedResource Include="..\Cordyceps\Tools\Batch\GhBatchSchema.json" LogicalName="GhBatchSchema.json" />
     <!-- The skill, embedded as the plugin embeds it (same LogicalName), for SkillTextTests -->

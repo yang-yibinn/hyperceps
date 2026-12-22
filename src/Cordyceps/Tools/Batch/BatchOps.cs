@@ -110,6 +110,18 @@ namespace Cordyceps.Tools.Batch
         }
 
         public void ExpireOwner(IGH_Param p) => Expire(Owner(p));
+
+        /// <summary>
+        /// Expire a port as well as its owner. A port keeps the data it collected until it is expired
+        /// itself; expiring only the component makes it solve again on that old data. Grasshopper does
+        /// this for a wire or a stored value, but not when a port setting is assigned or a stored value
+        /// is cleared from code. <c>false</c>: never <c>true</c>, which breaks cluster editing.
+        /// </summary>
+        public void ExpirePort(IGH_Param p)
+        {
+            p.ExpireSolution(false);
+            ExpireOwner(p);
+        }
     }
 
     /// <summary>One planned change, validated in phase 1 and applied in phase 2.</summary>
@@ -304,7 +316,7 @@ namespace Cordyceps.Tools.Batch
         {
             ctx.RecordPersistent(Param);
             BatchValues.Store(Param, Items);
-            ctx.ExpireOwner(Param);
+            ctx.ExpirePort(Param);
         }
     }
 
@@ -317,7 +329,7 @@ namespace Cordyceps.Tools.Batch
         {
             ctx.RecordModifiers(Param);
             Configure(Param, Settings);
-            ctx.ExpireOwner(Param);
+            ctx.ExpirePort(Param);
         }
 
         public static void Configure(IGH_Param p, ModifierSet s)

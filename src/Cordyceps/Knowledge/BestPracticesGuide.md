@@ -8,7 +8,11 @@
 
 3. **Validate before connecting**: gh_batch checks every port before wiring (use `options={"dryRun": true}` to check names alone). With single-step wiring, use `gh_wire(action='validate', ...)`
 
-4. **Check for errors after changes**: `gh_canvas(action='outline')` — error and warning counts and a short problems list. `gh_inspect(action='status')` lists every component's state (long on a real definition); narrow it with `category=` when you need that detail
+4. **Check the result first.** A solved batch reports watched outputs and new or changed problems.
+   For a sweep, check all requested values and confirm the restore solve finished. If the results
+   answer the question, skip a repeat outline. Investigate missing values, errors or an incomplete
+   solve. Use `gh_canvas(action='outline')` for a whole-canvas problem summary. Reserve
+   `gh_inspect(action='status', category='Curve')` for detailed component states.
 
 5. **Match data structures**: Check tree structures before connecting, and check changed outputs afterwards with `gh_inspect(action='tree', ...)`. See `gh://docs/data-trees`.
 

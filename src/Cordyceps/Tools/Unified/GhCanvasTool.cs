@@ -97,11 +97,12 @@ namespace Cordyceps.Tools.Unified
                     Optional = new[] { "group", "id", "depth" },
                     Example = "action='outline' OR action='outline', group='CROSS LINES' OR action='outline', group='[\"POINTS\",\"UPPER CURVES\"]' OR action='outline', group='network 1' OR action='outline', id='LOFT', depth=3",
                     Tips = new[] {
-                        "Start here instead of list + group_list: one call shows the whole definition, and every name in it works as an id in every tool",
+                        "Start here instead of list + group_list. One call shows the whole definition",
+                        "For an unnamed group, copy its full label into group='(unnamed group 12ab34cd)' or use the bare ID. Both work in a JSON list too",
                         "group=: one line per object, upstream first, each with what feeds it ('L ← LOWER CURVES', '(graft)'); child groups are one line each, opened with their own name. A name may be the start of a longer group name if only one group matches",
                         "id=: what is around one object, depth=N wires each way (default 2, at most 10); the object is marked '*'",
                         "A canvas without groups is described by its separate networks (largest first): inputs, named objects and ends. group='network 1' ('network' when there is one) lists every object of a network like a group's view, up to 250 lines per call",
-                        "group='ungrouped' lists the objects outside any group like a group's view. A real group with that name (or 'network N') wins",
+                        "group='ungrouped' lists objects outside groups. On a canvas without groups use it alone for everything, including loose objects. Combining it with a network repeats that network. Real group names win",
                         "Lichen Thalli show as THALLUS with the author's description and properties; Hyperceps reads them but never changes them"
                     }
                 },

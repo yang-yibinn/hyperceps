@@ -55,8 +55,8 @@ namespace Cordyceps.Resources
 
             // Hyperceps: the skill's SKILL.md, embedded at build time (Core/SkillText); same text as gh_inspect(action='skill')
             RegisterEmbeddedResource(Core.SkillText.ResourceUri, Core.SkillText.ResourceName,
-                "Hyperceps guide (the hyperceps skill)",
-                "How to work on a Grasshopper canvas through Hyperceps: read this before working on the canvas if your app has no hyperceps skill installed. Same version as the plugin");
+                "Built-in Hyperceps guide",
+                "The running plugin's whole guide. gh_inspect(action='skill', topic='read' or 'edit') gives only the parts a task needs. Skip this resource if you already read the guide.");
 
             RegisterEmbeddedResource("gh://docs/data-trees", "Knowledge.DataTreesGuide.md",
                 "Grasshopper Data Trees Guide",

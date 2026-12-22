@@ -3,6 +3,7 @@
   <PropertyGroup>
     <!-- Cross-platform Rhino 8.21+ (macOS + Windows) - .NET 8 for MCP SDK -->
     <TargetFramework>net8.0</TargetFramework>
+    <NuGetAuditMode>all</NuGetAuditMode>
     <OutputType>Library</OutputType>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <TargetExt>.gha</TargetExt>
@@ -41,7 +42,7 @@
     <!-- Specifies information for Assembly -->
     <!-- Hyperceps versions independently (based on Cordyceps 1.5.0, commit bfef0e1). The skill in
          skills/hyperceps carries the same number (Core/SkillPairing; a unit test checks it). -->
-    <Version>1.1.3</Version>
+    <Version>1.1.4</Version>
     <Title>Hyperceps</Title>
     <Company>Yibin Yang</Company>
     <Authors>Yibin Yang; based on Cordyceps by Brooks Talley</Authors>

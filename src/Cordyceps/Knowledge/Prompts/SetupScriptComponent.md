@@ -1,26 +1,29 @@
 # Setting Up a {language} Script Component
 
 ## Step 1: Add Script Component
+Use the exact type `Python 3 Script` for Python or `C# Script` for C#. This example uses Python.
+
 ```
-gh_canvas(action='add', type='{language} Script', x=200, y=100)
+gh_batch(components=[{"ref":"script", "type":"Python 3 Script"}])
 ```
 
 ## Step 2: Configure Inputs and Outputs
 
-Use gh_script with configure action and explicit type hints:
+List all custom outputs to keep. Omit the built-in `out` at index 0 to avoid a duplicate.
+This example configures the ports before wiring. If you already have the code for a new
+script, include it in `configure`, watch `script.circles` in the wiring batch and skip the second write.
 
 ```
 gh_script(
     action='configure',
-    id=[script_id],
+    id='script',
     inputs='[
         {"name": "points", "type": "Point3d", "access": "list"},
         {"name": "radius", "type": "double", "access": "item"}
     ]',
     outputs='[
         {"name": "circles", "type": "Circle"}
-    ]',
-    code='[your code here]'
+    ]'
 )
 ```
 
@@ -59,25 +62,27 @@ for pt in points:
     circles.append(rg.Circle(plane, radius))
 ```
 
-## Step 4: Set the Code
+## Step 4: Connect the inputs
+Wire the point list and radius before running code that uses them. Substitute the actual object
+names and ports in this example.
 ```
-gh_script(action='set', id=[script_id], code='[your code]')
+gh_batch(wires=[["POINTS.0", "script.points"], ["RADIUS.0", "script.radius"]])
+```
+
+## Step 5: Set the code and check the result
+```
+gh_script(action='set', id='script', code='[your code]', solve=true)
 ```
 
 > The script's language directive (`#! python 3`, `// #! csharp`) is preserved automatically, so `code` can be a plain body. To force a language, make the directive the first line of `code`.
 
-> The response reports `rebuilt` (the component was rebuilt from the new source, so the next solve runs it) and `verified` (the running program was read back and matches what you wrote). A `verified:false` with a `runningSource` is expected on C# SDK-mode scripts — Rhino rewrites their `RunScript` signature as it builds. Compile errors are *not* reported here; they surface on the component, so check `gh_inspect(action='status')` in the next step.
+> Check `results` and `messages` for output counts and compile errors. If the component did not solve,
+> check `notSolved`. A C# SDK-mode script can report `verified:false` with `runningSource` when Rhino
+> rewrites its signature. The rebuild flags by themselves do not confirm the computed result.
 
 > **Write the body as top-level statements** (`a = ...;`), not as a bare `RunScript` function definition. A script that only *defines* `RunScript` compiles cleanly and syncs its output ports from the signature, but the function is never invoked — outputs stay null with no error anywhere, and on C# even `verified:true` cannot flag it, because the stored and running text match.
 
-## Step 5: Connect Inputs and Verify
-```
-gh_wire(action='connect', sourceId=[data_source], sourceParam='0', targetId=[script_id], targetParam='points')
-gh_inspect(action='status')
-gh_inspect(action='reports')
-```
-
 ## Debugging Tips:
 - Check `gh_inspect(action='reports')` for script output
-- Use `Report` or `out` parameter for debug messages
-- Verify types with `gh_canvas(action='info', id=[script_id])`
+- Read the existing `out` for diagnostic text. Keep it out of the `outputs` list.
+- Verify types with `gh_canvas(action='info', id='script')`

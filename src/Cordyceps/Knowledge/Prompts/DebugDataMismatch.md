@@ -4,9 +4,9 @@ Data tree mismatches are the most common source of Grasshopper errors. Follow th
 
 ## Step 1: Identify Problem Components
 ```
-gh_inspect(action='status')
+gh_canvas(action='outline')
 ```
-Look for components with ERROR or WARNING status.
+Use the summary and `problems` to locate the affected components.
 
 ## Step 2: Check Component Outputs
 For each problem component, examine its output structure:
@@ -56,8 +56,8 @@ the restructuring needs to be visible as a step in the definition.
 - Or **Shift Path** to adjust depth
 
 ## Step 6: Verify Fix
-After making changes:
+Check the batch result and the changed paths. A matching item count alone can't confirm the tree shape.
 ```
-gh_inspect(action='status')
-gh_inspect(action='outputs', id=[component_id])
+gh_inspect(action='tree', id='["AFFECTED OUTPUT", "REFERENCE OUTPUT"]')
 ```
+Use another outline only if you still need a canvas-wide check or need to investigate a problem.

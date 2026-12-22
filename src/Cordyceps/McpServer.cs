@@ -1,13 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
-using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using Cordyceps.Core;
@@ -27,9 +24,8 @@ namespace Cordyceps
         // Configuration constants
         private const int DEFAULT_PORT = 26930; // Hyperceps (the original Cordyceps uses 26929)
         private const int SHUTDOWN_TIMEOUT_SECONDS = 2;
-        private const int LOG_TRUNCATE_LENGTH = 200;
 
-        private HttpListener _listener;
+        private LocalMcpHttp _listener;
         private CancellationTokenSource _cts;
         private Task _listenerTask;
         private int _port;
@@ -131,14 +127,9 @@ namespace Cordyceps
                 DiscoverTools();
                 Core.DebugLog.WriteLine($"Discovered {_tools.Count} tools", "INFO", 1);
 
-                // Create and start HttpListener (bind to both IPv4 and IPv6)
-                _listener = new HttpListener();
-                _listener.Prefixes.Add($"http://localhost:{port}/");
-                _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-                _listener.Start();
-
-                // Start listening in background
-                _listenerTask = Task.Run(() => ListenLoopAsync(_cts.Token), _cts.Token);
+                var listener = _listener = new LocalMcpHttp(port, HealthJson, DispatchMethodAsync);
+                var token = _cts.Token;
+                _listenerTask = Task.Run(() => listener.ListenAsync(_inFlight, token), token);
 
                 _state = Core.ServerState.Running;
                 _startTime = DateTime.UtcNow;
@@ -162,7 +153,7 @@ namespace Cordyceps
                 Core.DebugLog.WriteLine($"Stack trace: {ex.StackTrace}", "ERROR", 1);
                 _cts?.Dispose();
                 _cts = null;
-                _listener?.Close();
+                _listener?.Dispose();
                 _listener = null;
                 _context = null; // Failed carries the same no-live-plumbing invariant as Stopped
                 _state = Core.ServerState.Failed;
@@ -186,8 +177,7 @@ namespace Cordyceps
             try
             {
                 _cts?.Cancel();
-                _listener?.Stop();
-                _listener?.Close();
+                _listener?.Dispose();
             }
             catch (Exception ex) // prawduct:allow prawduct/broad-except -- teardown boundary: a listener stop/close failure must never throw into the host component's solve; log and continue so the background teardown still releases state
             {
@@ -303,160 +293,9 @@ namespace Cordyceps
 
         private static string GetJsonType(Type type) => Core.JsonTypeConverter.GetJsonType(type);
 
-        /// <summary>
-        /// Main HTTP listener loop
-        /// </summary>
-        private async Task ListenLoopAsync(CancellationToken ct)
+        // Use only cached status: the UI thread may be busy solving.
+        private string HealthJson()
         {
-            while (!ct.IsCancellationRequested && _listener?.IsListening == true)
-            {
-                try
-                {
-                    var httpContext = await _listener.GetContextAsync().ConfigureAwait(false);
-                    // Track the handler so Stop() can drain it instead of detaching it.
-                    var handlerTask = Task.Run(() => HandleRequestAsync(httpContext, ct), ct);
-                    _inFlight.Track(handlerTask);
-                }
-                catch (HttpListenerException) when (ct.IsCancellationRequested) { break; }
-                catch (ObjectDisposedException) { break; }
-                catch (Exception ex)
-                {
-                    if (!ct.IsCancellationRequested)
-                        Core.DebugLog.WriteLine($"Listener error: {ex.Message}", "ERROR", 0);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Handle an incoming HTTP request (Streamable HTTP transport)
-        /// </summary>
-        private async Task HandleRequestAsync(HttpListenerContext context, CancellationToken ct)
-        {
-            var request = context.Request;
-            var response = context.Response;
-
-            try
-            {
-                var path = request.Url?.AbsolutePath ?? "/";
-                Core.DebugLog.WriteLine($"{request.HttpMethod} {path} from {request.RemoteEndPoint}", "INFO", 1);
-
-                // Security: Validate Origin header (DNS rebinding protection)
-                var validatedOrigin = ValidateOrigin(request, response, out bool isValid);
-                if (!isValid)
-                    return;
-
-                // CORS preflight
-                if (request.HttpMethod == "OPTIONS")
-                {
-                    HandleCorsPreFlight(response, validatedOrigin);
-                    return;
-                }
-
-                // Streamable HTTP endpoint (MCP 2025-06-18)
-                if (path == "/mcp")
-                {
-                    if (request.HttpMethod == "POST")
-                    {
-                        await HandleMcpPostAsync(context, validatedOrigin);
-                    }
-                    else
-                    {
-                        // GET and DELETE return 405 in stateless mode
-                        response.StatusCode = 405;
-                        response.Close();
-                    }
-                    return;
-                }
-
-                // Health check endpoint (keep for debugging)
-                if (path == "/" || path == "/health")
-                {
-                    await HandleHealthCheckAsync(response);
-                    return;
-                }
-
-                response.StatusCode = 404;
-                response.Close();
-            }
-            catch (Exception ex)
-            {
-                Core.DebugLog.WriteLine($"Request error: {ex.Message}", "ERROR", 0);
-                try
-                {
-                    response.StatusCode = 500;
-                    response.Close();
-                }
-                catch (Exception closeEx)
-                {
-                    Core.DebugLog.WriteLine($"Failed to close error response: {closeEx.Message}", "WARN", 1);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Validate Origin header to prevent DNS rebinding attacks.
-        /// Returns the validated origin (or null if no origin header present).
-        /// </summary>
-        private string ValidateOrigin(HttpListenerRequest request, HttpListenerResponse response, out bool isValid)
-        {
-            isValid = true;
-            var origin = request.Headers["Origin"];
-            if (!string.IsNullOrEmpty(origin))
-            {
-                try
-                {
-                    var originUri = new Uri(origin);
-                    if (originUri.Host != "127.0.0.1" && originUri.Host != "localhost")
-                    {
-                        Core.DebugLog.WriteLine($"Rejected request from non-localhost origin: {origin}", "WARN", 1);
-                        response.StatusCode = 403;
-                        response.Close();
-                        isValid = false;
-                        return null;
-                    }
-                    return origin; // Return the validated origin for CORS header
-                }
-                catch (UriFormatException)
-                {
-                    Core.DebugLog.WriteLine($"Rejected request with malformed origin: {origin}", "WARN", 1);
-                    response.StatusCode = 403;
-                    response.Close();
-                    isValid = false;
-                    return null;
-                }
-            }
-            return null; // No origin header present
-        }
-
-        /// <summary>
-        /// Handle CORS preflight requests
-        /// </summary>
-        private void HandleCorsPreFlight(HttpListenerResponse response, string origin)
-        {
-            // Echo back the validated origin, or use wildcard if no origin header
-            response.Headers.Add("Access-Control-Allow-Origin", origin ?? "*");
-            response.Headers.Add("Access-Control-Allow-Methods", "POST, OPTIONS");
-            response.Headers.Add("Access-Control-Allow-Headers", "Content-Type, Accept");
-            response.Headers.Add("Access-Control-Max-Age", "86400");
-            response.StatusCode = 204;
-            response.Close();
-        }
-
-        /// <summary>
-        /// Handle health check requests.
-        ///
-        /// <para>Answers entirely from cached state. It previously read
-        /// <c>Instances.ActiveCanvas?.Document</c> directly on this HTTP worker thread — a
-        /// Grasshopper read off the UI thread, and one that returns nothing useful precisely when
-        /// the host is wedged. The document identity now comes from the UI-thread heartbeat, which
-        /// is both thread-correct and the only way this endpoint can keep answering while the UI
-        /// thread is blocked.</para>
-        /// </summary>
-        private async Task HandleHealthCheckAsync(HttpListenerResponse response)
-        {
-            response.StatusCode = 200;
-            response.ContentType = "application/json";
-
             var status = Core.SolverState.Shared.Derive(CurrentStatusInputs());
 
             var health = new Newtonsoft.Json.Linq.JObject
@@ -474,121 +313,7 @@ namespace Cordyceps
                 ["host"] = Core.StatusEnvelope.ToFullJson(status),
             };
 
-            var bytes = Encoding.UTF8.GetBytes(health.ToString(Newtonsoft.Json.Formatting.None));
-            await response.OutputStream.WriteAsync(bytes, 0, bytes.Length);
-            response.Close();
-        }
-
-        /// <summary>
-        /// Handle POST /mcp requests (Streamable HTTP transport)
-        /// </summary>
-        private async Task HandleMcpPostAsync(HttpListenerContext context, string origin)
-        {
-            var request = context.Request;
-            var response = context.Response;
-
-            try
-            {
-                // Validate Accept header - require application/json (SSE optional since we're
-                // stateless). Wildcards ("*/*", "application/*") accept JSON too.
-                var accept = request.Headers["Accept"] ?? "";
-                if (!accept.Contains("application/json") && !accept.Contains("*/*") && !accept.Contains("application/*"))
-                {
-                    Core.DebugLog.WriteLine($"Invalid Accept header (must include application/json): {accept}", "WARN", 1);
-                    response.StatusCode = 406; // Not Acceptable
-                    response.Close();
-                    return;
-                }
-
-                // Add CORS header for actual requests (echo validated origin)
-                response.Headers.Add("Access-Control-Allow-Origin", origin ?? "*");
-
-                // Check request body size limit (10MB) to prevent memory exhaustion.
-                // ContentLength64 < 0 means no Content-Length header (e.g. chunked transfer),
-                // which would bypass the cap entirely — require a declared length (411).
-                const long MAX_BODY_SIZE = 10 * 1024 * 1024;
-                if (request.ContentLength64 < 0)
-                {
-                    Core.DebugLog.WriteLine("Request without Content-Length (chunked?) rejected: body size cap cannot be enforced", "WARN", 1);
-                    response.StatusCode = 411; // Length Required
-                    response.Close();
-                    return;
-                }
-                if (request.ContentLength64 > MAX_BODY_SIZE)
-                {
-                    Core.DebugLog.WriteLine($"Request body too large: {request.ContentLength64} bytes (max {MAX_BODY_SIZE})", "WARN", 1);
-                    response.StatusCode = 413; // Payload Too Large
-                    response.Close();
-                    return;
-                }
-
-                using var reader = new StreamReader(request.InputStream, Encoding.UTF8);
-                var json = await reader.ReadToEndAsync();
-
-                Core.DebugLog.WriteLine($"Received: {json.Substring(0, Math.Min(LOG_TRUNCATE_LENGTH, json.Length))}...", "INFO", 1);
-
-                using var doc = JsonDocument.Parse(json);
-                var root = doc.RootElement;
-
-                var method = root.TryGetProperty("method", out var m) ? m.GetString() : null;
-                var paramsEl = root.TryGetProperty("params", out var p) ? p : default;
-
-                // Notification detection and lossless id echo live in Core.JsonRpcEnvelope
-                // (host-free, unit-tested): notifications are ABSENT-id only ("id": null still
-                // gets a response), and the id is computed BEFORE dispatch so a malformed id can
-                // never destroy the response after the tool's side effects ran.
-                bool isNotification = Core.JsonRpcEnvelope.IsNotification(root);
-                JsonElement? responseId = Core.JsonRpcEnvelope.EchoId(root);
-
-                object result = null;
-                string errorMessage = null;
-                int errorCode = 0;
-
-                try
-                {
-                    result = await DispatchMethodAsync(method, paramsEl);
-                }
-                catch (Exception ex)
-                {
-                    errorMessage = ex.Message;
-                    errorCode = -32603;
-                }
-
-                // Notifications return 202 Accepted with empty body (per MCP Streamable HTTP spec)
-                if (isNotification)
-                {
-                    Core.DebugLog.WriteLine($"Notification '{method}' processed", "INFO", 1);
-                    response.StatusCode = 202;  // Accepted
-                    response.Close();
-                    return;
-                }
-
-                // Build JSON-RPC response
-                response.ContentType = "application/json";
-                response.StatusCode = 200;
-
-                // Envelope construction + serialization live in Core.JsonRpcEnvelope
-                // (host-free, unit-tested): lossless id echo, "id": null survival under
-                // WhenWritingNull, error-vs-result shape.
-                var responseObj = Core.JsonRpcEnvelope.Build(responseId, result, errorMessage, errorCode);
-                var responseJson = Core.JsonRpcEnvelope.Serialize(responseObj);
-
-                Core.DebugLog.WriteLine($"Responding: {responseJson.Substring(0, Math.Min(LOG_TRUNCATE_LENGTH, responseJson.Length))}...", "INFO", 1);
-
-                // Send response via HTTP
-                var bytes = Encoding.UTF8.GetBytes(responseJson);
-                await response.OutputStream.WriteAsync(bytes, 0, bytes.Length);
-                await response.OutputStream.FlushAsync();
-            }
-            catch (Exception ex)
-            {
-                Core.DebugLog.WriteLine($"JSON-RPC error: {ex.Message}", "ERROR", 0);
-                response.StatusCode = 400;
-            }
-            finally
-            {
-                response.Close();
-            }
+            return health.ToString(Newtonsoft.Json.Formatting.None);
         }
 
         /// <summary>
@@ -693,8 +418,6 @@ namespace Cordyceps
                 };
             }
 
-            RecordCommand(name);
-
             // Unknown tool stays a protocol error (the client addressed a tool that doesn't
             // exist); everything past this point concerns a KNOWN tool, so failures become
             // structured {success:false} tool results instead.
@@ -702,6 +425,11 @@ namespace Cordyceps
             if (tool == null)
                 throw new Exception($"Unknown tool: {name}");
 
+            var action = arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty("action", out var actionEl)
+                && actionEl.ValueKind == JsonValueKind.String ? actionEl.GetString() : null;
+            RecordCommand(tool.Name);
+            Core.DebugLog.WriteLine($"Tool call: {tool.Name}", "INFO", 1);
+            var timer = System.Diagnostics.Stopwatch.StartNew();
             object result;
             try
             {
@@ -744,14 +472,9 @@ namespace Cordyceps
             }
             catch (Exception ex) // prawduct:allow prawduct/broad-except -- tool-invocation boundary: any failure for a KNOWN tool (construction, argument coercion, missing required param, tool body) must become a structured {success:false} result, not a JSON-RPC protocol error (project error-handling contract)
             {
-                // Log the full exception (type + stack) operator-side for root-causing; the client
-                // payload stays message-only via FormatExceptionResult.
-                // Hyperceps: a busy refusal is an answer, not a fault: log it quietly, without a stack.
+                // Host exception messages can contain code, paths and project data.
                 var cause = ex is TargetInvocationException && ex.InnerException != null ? ex.InnerException : ex;
-                if (cause is Core.HostBusyException)
-                    Core.DebugLog.Info($"Tool '{name}': {cause.Message}");
-                else
-                    Core.DebugLog.WriteLine($"Tool '{name}' threw: {ex}", "ERROR", 0);
+                Core.DebugLog.WriteLine($"Tool '{name}': {cause.GetType().Name}", "WARN", 1);
                 var errorText = Core.McpResultFormatter.FormatExceptionResult(ex);
                 return new
                 {
@@ -767,11 +490,13 @@ namespace Cordyceps
             // Status is folded in FIRST so isError is computed from the payload the caller
             // actually receives.
             // Hyperceps: a one-line gh_batch suggestion after repeated single-step edits.
-            var action = arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty("action", out var actionEl)
-                && actionEl.ValueKind == JsonValueKind.String ? actionEl.GetString() : null;
             var nudged = Core.SingleStepNudge.AddTo(result?.ToString() ?? "", _nudge.Observe(name, action));
 
             var resultText = WithStatus(nudged);
+            // Hyperceps: the reply's size in the log (Core/ReplyLog), for clients without transcripts.
+            var topic = arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty("topic", out var topicEl)
+                && topicEl.ValueKind == JsonValueKind.String ? topicEl.GetString() : null;
+            Core.DebugLog.WriteLine(Core.ReplyLog.Line(tool.Name, action, topic, resultText.Length, timer.ElapsedMilliseconds), "INFO", 2);
             return new
             {
                 content = new[] { new { type = "text", text = resultText } },

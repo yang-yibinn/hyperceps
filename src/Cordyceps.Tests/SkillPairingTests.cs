@@ -8,9 +8,7 @@ using Xunit;
 namespace Cordyceps.Tests
 {
     /// <summary>
-    /// Hyperceps is the plugin plus the Claude skill, released under one version number
-    /// (<see cref="SkillPairing"/>). These tests check the connection note's opening lines and that the
-    /// skill in the repository names the same version the plugin project builds.
+    /// Every client should use the running plugin's guide. Its source still shares the plugin version.
     /// </summary>
     public class SkillPairingTests
     {
@@ -33,12 +31,12 @@ namespace Cordyceps.Tests
             Assert.StartsWith("Hyperceps 1.1.0: MCP control of Grasshopper", lines[0]);
             Assert.Contains("Built from Cordyceps by Brooks Talley", lines[0]);
             Assert.StartsWith("GUIDE FIRST: before working on the canvas", lines[2]);
-            Assert.Contains("the \"hyperceps\" skill, version 1.1.0", lines[2]);
-            Assert.Contains("If your app lists a \"hyperceps\" skill, load it", header);
-            // Without the installed skill, the plugin serves it: nothing to install.
-            Assert.Contains("Otherwise call " + SkillText.Call + ": the plugin returns the same guide", header);
-            Assert.Contains("If a loaded skill names another version, call " + SkillText.Call + " instead", header);
-            Assert.Contains("once that their installed skill doesn't match the plugin", header);
+            Assert.Contains("call " + SkillText.ReadCall + " once per conversation", lines[2]);
+            Assert.Contains("topic='edit' before changes", lines[3]);
+            Assert.Contains("even if a local skill is installed", header);
+            Assert.DoesNotContain("If your app lists", header);
+            Assert.DoesNotContain("Otherwise call " + SkillText.Call, header);
+            Assert.Contains("For a connection check alone, skip the guide and call gh_inspect(action='connection')", header);
             Assert.EndsWith(Environment.NewLine + Environment.NewLine, header);
         }
 
