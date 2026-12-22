@@ -64,6 +64,10 @@
     <Compile Include="..\Cordyceps\Core\McpInputSchemaAttribute.cs" Link="McpInputSchemaAttribute.cs" />
     <Compile Include="..\Cordyceps\Core\TreeSummary.cs" Link="TreeSummary.cs" />
     <Compile Include="..\Cordyceps\Core\ComponentSettings.cs" Link="ComponentSettings.cs" />
+    <Compile Include="..\Cordyceps\Core\IdList.cs" Link="IdList.cs" />
+    <Compile Include="..\Cordyceps\Core\ScriptCheck.cs" Link="ScriptCheck.cs" />
+    <Compile Include="..\Cordyceps\Core\RescueCopy.cs" Link="RescueCopy.cs" />
+    <Compile Include="..\Cordyceps\Core\OffCanvasScript.cs" Link="OffCanvasScript.cs" />
     <Compile Include="..\Cordyceps\Core\Outline\*.cs" LinkBase="Outline" />
     <Compile Include="..\Cordyceps\Core\Sweep\*.cs" LinkBase="Sweep" />
     <Compile Include="..\Cordyceps\Core\SkillPairing.cs" Link="SkillPairing.cs" />

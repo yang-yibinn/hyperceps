@@ -38,6 +38,10 @@ namespace Cordyceps.Tools.Unified
             if (hasGroup && !TryParseNames(group, out groupNames, out var parseError))
                 return ToolHelpers.ErrorResponse(parseError);
 
+            List<string> idList = null;
+            if (hasId && IdList.IsList(id) && (idList = IdList.Parse(id, "outline", out var listError)) == null)
+                return ToolHelpers.ErrorResponse(listError);
+
             return _context.ExecuteOnUiThread(() =>
             {
                 if (!ToolHelpers.TryGetActiveDocument(_context, out var doc, out var error))
@@ -52,6 +56,10 @@ namespace Cordyceps.Tools.Unified
                     result = CanvasOutline.Open(model, groupNames, errors);
                     if (errors.Count > 0 || result == null)
                         return ToolHelpers.ErrorResponse(string.Join("; ", errors));
+                }
+                else if (idList != null)
+                {
+                    result = OutlineAroundList(doc, model, idList, depth); // GhCanvasTool.OutlineList.cs
                 }
                 else if (hasId)
                 {

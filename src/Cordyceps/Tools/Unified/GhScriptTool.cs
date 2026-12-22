@@ -98,6 +98,25 @@ namespace Cordyceps.Tools.Unified
                         "To add or remove a port on a script you wrote, pass only inputs/outputs (no code), then change the lines that use it with action='edit': code here sends the whole script again. In C#, configure updates RunScript's parameters itself, so edit only the body"
                     }
                 },
+                // Hyperceps: a check without a component (GhScriptTool.Check.cs)
+                ["check"] = new ActionInfo
+                {
+                    Name = "check",
+                    Description = "Run a short script on outputs of the canvas and return its report. Nothing is placed on the canvas or in its undo history",
+                    Required = new[] { "code" },
+                    Optional = new[] { "read" },
+                    Example = "action='check', read='{\"crvs\": \"ROOF CURVES\", \"cells\": {\"from\": \"cells.0\", \"access\": \"tree\"}}', code='report = [len(crvs), cells.BranchCount]'",
+                    Tips = new[] {
+                        "Set 'report' in the code: text, a number, a list or a dictionary. What the script prints comes back too, in 'printed'",
+                        "read: variable names and the outputs they read, named as in gh_batch ('obj', or 'obj.port' when a component has several). access: 'list' (default: every item in one list), 'tree' (cells.BranchCount, cells.Branch(i)), 'item' (the first one) or 'ids' (the Rhino objects a parameter references, None for others)",
+                        "Python 3 unless the code starts with '// #! csharp'. An error comes back with its 'line'",
+                        "Without read, a check can look at the Rhino model: import Rhino, then Rhino.RhinoDoc.ActiveDoc",
+                        "Only read. The script gets copies of the canvas's data, but it runs with the user's rights: it could change the Rhino model or files. If objects changed, the reply has a 'warning': tell the user",
+                        "Report counts and the exceptions, not every value (a report is cut at about 8,000 characters), and ask everything in one check",
+                        "A running script can't be stopped, not even with Escape: keep the work bounded",
+                        "To follow a value through a sweep, or to leave a checker for the user, use a script component instead"
+                    }
+                },
                 ["info"] = new ActionInfo
                 {
                     Name = "info",
@@ -125,17 +144,19 @@ namespace Cordyceps.Tools.Unified
             _context = context;
         }
 
-        [McpServerTool, Description("Script operations. Actions: get|set|edit|configure|info|help. To change part of a script, use edit with only the changed passages instead of sending the whole script again")]
+        [McpServerTool, Description("Script operations. To check geometry or results, use check: it runs a short Python or C# script on outputs you name and returns its report, without adding anything to the canvas. To change part of a script, use edit with only the changed passages instead of sending the whole script again. Actions: get|set|edit|configure|check|info|help")]
         public string GhScript(
             [Description("Action to perform")] string action,
             [Description("Script component: GUID, 8+ char GUID prefix, gh_batch ref or unique nickname")] string id = null,
-            [Description("Source code")] string code = null,
+            [Description("Source code. For check: a short script that sets 'report'")] string code = null,
             [Description("JSON array of input definitions")] string inputs = null,
             [Description("JSON array of all custom outputs to keep. Omit the built-in 'out' at index 0")] string outputs = null,
             // Hyperceps: solve after set/configure and return the script's results and messages
             [Description("For set/edit/configure: solve once and return the script's results (outputs' counts and values) and messages (errors, warnings, remarks)")] bool solve = false,
             // Hyperceps: change part of a script without sending all of it
-            [Description("For edit: JSON list of {\"old\": exact text in the script, \"new\": its replacement}, applied in order; each old must occur exactly once")] string edits = null)
+            [Description("For edit: JSON list of {\"old\": exact text in the script, \"new\": its replacement}, applied in order; each old must occur exactly once")] string edits = null,
+            // Hyperceps: what a check reads from the canvas
+            [Description("For check: JSON object of variable names and outputs, e.g. {\"crvs\": \"ROOF CURVES\", \"cells\": {\"from\": \"cells.0\", \"access\": \"tree\"}}. access: list (default), tree, item or ids")] string read = null)
         {
             if (string.Equals(action, "help", StringComparison.OrdinalIgnoreCase))
                 return UnifiedToolHelpers.GenerateHelp(ToolInfo);
@@ -146,7 +167,8 @@ namespace Cordyceps.Tools.Unified
                 ("inputs", inputs),
                 ("outputs", outputs),
                 ("solve", solve ? (object)true : null),
-                ("edits", edits)
+                ("edits", edits),
+                ("read", read)
             );
 
             var validationError = UnifiedToolHelpers.ValidateAction(ToolInfo, action, providedParams);
@@ -159,6 +181,7 @@ namespace Cordyceps.Tools.Unified
                 "set" => ActionSet(id, code, solve),
                 "edit" => ActionEdit(id, edits, solve),
                 "configure" => ActionConfigure(id, inputs, outputs, code, solve),
+                "check" => ActionCheck(code, read),
                 "info" => ActionInfo(id),
                 _ => JsonConvert.SerializeObject(new { success = false, error = $"Unknown action: {action}" })
             };

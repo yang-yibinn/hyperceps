@@ -98,6 +98,6 @@ Move → 6 outputs (3×2 cross product)
 ## Debugging
 
 1. `gh_inspect(action='tree', id='["obj.0", "OTHER"]')` — paths and counts of several outputs at once, grouped (`{0;0}..{0;9}: 1 each`), with notes on mixed depths and grafted shapes
-1. `gh_inspect(action='outputs', id='...')` — branch/item counts and a value preview
+1. `gh_inspect(action='outputs', id='...')` — branch/item counts and a value preview (a JSON list reads several objects)
 2. `gh_inspect(action='trace', id='...', direction='upstream')` — find where structure diverges
 3. Add Panel components to visualize

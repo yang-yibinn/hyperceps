@@ -19,8 +19,8 @@ namespace Cordyceps.Core.Outline
     /// <item><b>Group detail</b> (group=): one line per object, upstream first, each naming what feeds
     /// it. Child groups and Lichen Thalli are one line each, opened with their own name. 'network N'
     /// and 'ungrouped' open the same view for objects that aren't in a group (CanvasOutline.Regions).</item>
-    /// <item><b>Around</b> (id=): what feeds one object and what it feeds, a few wires each way. For
-    /// canvases without groups.</item>
+    /// <item><b>Around</b> (id=): what feeds one object and what it feeds, a few wires each way. A list
+    /// of ids gives one view with each object shown once.</item>
     /// </list>
     /// Every name in the result works as an id in every tool. Host-free so it can be unit-tested; the
     /// adapter (GhCanvasTool.Outline) reads the document into an <see cref="OutlineModel"/>.
@@ -75,11 +75,11 @@ namespace Cordyceps.Core.Outline
             o["next"] = top.Count > 0
                 ? "group='NAME' shows how a group is wired inside (a JSON list for several); "
                   + (looseCount > 0 ? $"group='{UngroupedName}' lists the objects outside groups the same way; " : "")
-                  + "id='NAME' shows what feeds one object and what it feeds"
+                  + "id='NAME' (or a JSON list) shows what feeds an object and what it feeds"
                 : (networkCount == 1 ? "group='network' lists every object of the network, upstream first, with what feeds each input; "
                    : networkCount > 1 ? "group='network 1' lists every object of that network, upstream first, with what feeds each input (a JSON list for several); "
                    : "")
-                  + "id='NAME' (an input, an end or a named object) shows what feeds it and what it feeds; depth=N wires each way (default 2)";
+                  + "id='NAME' (an input, an end or a named object; a JSON list for several) shows what feeds it and what it feeds; depth=N wires each way (default 2)";
             return o;
         }
 
@@ -327,31 +327,47 @@ namespace Cordyceps.Core.Outline
 
         // ---- around ---------------------------------------------------------------------------------
 
-        public static JObject Around(OutlineModel m, OutlineNode center, int depth)
+        public static JObject Around(OutlineModel m, OutlineNode center, int depth) =>
+            Around(m, new[] { center }, depth, MaxAroundObjects, Label(center));
+
+        /// <summary>
+        /// What is around several objects, as one view: each object once however many of the centres it
+        /// is near, the centres marked '*', and parts that no wire joins one after the other.
+        /// </summary>
+        public static JObject Around(OutlineModel m, IReadOnlyList<OutlineNode> centers, int depth) =>
+            Around(m, centers, depth, MaxObjectLines, new JArray(centers.Select(Label)));
+
+        private static JObject Around(OutlineModel m, IReadOnlyList<OutlineNode> centers, int depth, int max, JToken around)
         {
             depth = depth <= 0 ? DefaultDepth : Math.Min(depth, MaxDepth);
 
-            var distance = new Dictionary<string, int> { [center.Id] = 0 };
-            Walk(m, center.Id, depth, m.Upstream, distance);
-            Walk(m, center.Id, depth, m.Downstream, distance);
+            var marked = new HashSet<string>(centers.Select(c => c.Id));
+            var distance = marked.ToDictionary(id => id, _ => 0);
+            foreach (var id in marked)
+            {
+                Walk(m, id, depth, m.Upstream, distance);
+                Walk(m, id, depth, m.Downstream, distance);
+            }
 
             var taken = distance.OrderBy(kv => kv.Value)
                 .ThenBy(kv => m.NodeById[kv.Key].X).ThenBy(kv => m.NodeById[kv.Key].Y)
-                .Take(MaxAroundObjects).Select(kv => kv.Key).ToList();
+                .Take(max).Select(kv => kv.Key).ToList();
             var set = new HashSet<string>(taken);
 
-            var order = TopoOrder(taken, id => m.Upstream(id).Where(set.Contains), id => (m.NodeById[id].X, m.NodeById[id].Y));
             var lines = new JArray();
-            foreach (var id in order)
+            foreach (var part in Components(m, taken).Select(p => new HashSet<string>(p)))
             {
-                var line = NodeLine(m, m.NodeById[id], set) + GroupTag(m, id);
-                lines.Add(id == center.Id ? "* " + line : line);
+                foreach (var id in TopoOrder(taken.Where(part.Contains).ToList(), id => m.Upstream(id).Where(set.Contains), id => (m.NodeById[id].X, m.NodeById[id].Y)))
+                {
+                    var line = NodeLine(m, m.NodeById[id], set) + GroupTag(m, id);
+                    lines.Add(marked.Contains(id) ? "* " + line : line);
+                }
             }
 
             var o = new JObject
             {
                 ["success"] = true,
-                ["around"] = Label(center),
+                ["around"] = around,
                 ["depth"] = depth,
                 ["objects"] = lines
             };
@@ -366,7 +382,7 @@ namespace Cordyceps.Core.Outline
             if (distance.Count > taken.Count)
             {
                 o["more"] = distance.Count - taken.Count;
-                o["note"] = $"{distance.Count - taken.Count} more within {depth} wires not shown (at most {MaxAroundObjects}); use a smaller depth or a nearer object";
+                o["note"] = $"{distance.Count - taken.Count} more within {depth} wires not shown (at most {max}); use a smaller depth or {(centers.Count > 1 ? "fewer objects" : "a nearer object")}";
             }
             return o;
         }

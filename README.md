@@ -1,12 +1,12 @@
 # Hyperceps
 
-**Claude builds and edits your Grasshopper definitions in a few validated calls instead of hundreds.**
+**A highly token-efficient MCP for Claude, Codex, and other AI agents to build and edit your Grasshopper definitions.**
 
-**The bigger the job, the bigger the saving.** In a small benchmark, given the same requests as
-Cordyceps 1.5.0, which it is built on, Hyperceps used **2.6–2.8x fewer cost-weighted tokens and
-2.1–2.6x fewer turns to build a block** of a definition (two pairs, Hyperceps 1.0 and later), **2.2x
-fewer to explain a 164-object definition**, and **2.8x fewer to make four changes to a 918-line C#
-script**, in 3.7x less time. A single small change costs about the same with either
+**The bigger the job, the bigger the saving.** In a small benchmark with Claude, given the same
+requests as Cordyceps 1.5.0, which it is built on, Hyperceps used **2.6–2.8x fewer cost-weighted
+tokens and 2.1–2.6x fewer turns to build a block** of a definition (two pairs, Hyperceps 1.0 and
+later), **2.2x fewer to explain a 164-object definition**, and **2.8x fewer to make four changes to
+a 918-line C# script**, in 3.7x less time. A single small change costs about the same with either
 ([benchmark](#benchmark)).
 
 Hyperceps is a Grasshopper plugin with a built-in guide for the AI agent. The plugin lets an agent
@@ -43,12 +43,14 @@ you can remove that copy. The optional `hyperceps-skill.zip` remains available f
 | | |
 | --- | --- |
 | **`gh_batch`** | Many edits in one call: components, values, wires, inserts into existing wires, disconnections, deletions, groups and port settings. Everything is checked first and nothing changes if anything is wrong (every problem comes back at once, with a likely fix). The batch is one undo step, the solver is paused and solves once, and new objects are laid out left to right. `options.watch` returns the item counts of the outputs you name, so a block is built and checked in one call. |
-| **`gh_canvas(action='outline')`** | The canvas in one short call: each group with what flows in and out (with item counts), the sliders, and the errors. `group=` shows how one group is wired, `group='network'` a whole network on a canvas without groups, and `id=` what is around one object. Every name it shows works as an id in every tool. |
+| **`gh_canvas(action='outline')`** | The canvas in one short call: each group with what flows in and out (with item counts), the sliders, and the errors. `group=` shows how one group is wired, `group='network'` a whole network on a canvas without groups, and `id=` what is around one object or several. Every name it shows works as an id in every tool. |
 | **`gh_inspect(action='tree')`** | Branch paths and item counts of any outputs, several at once, with notes on the usual data-tree mistakes. |
 | **`gh_inspect(action='settings')`** | Reads the formulas in Expression components and the positions in Point On Curve components, several at once, without solving. |
 | **`gh_document(action='sweep')`** | A slider, value list or toggle tried at several values in one call: item counts (and how many are empty), a short preview, errors and solve time per value, and the control put back. |
+| **`gh_script(action='check')`** | A short script run on outputs the agent names, with its report in the same call. Nothing is placed on the canvas or in its undo history, and the reply warns if objects in Rhino or on the canvas changed. |
 | **`gh_script` `edit` and `solve=true`** | `edit` changes only the passages you send, so a long script is never sent again in full; `solve=true` returns the script's results and messages in the same call. |
 | **A busy Grasshopper answers** | While Grasshopper is solving, a call waits up to 15 s, then says what is solving and for how long, instead of hanging until the AI app gives up. |
+| **`gh_document(action='rescue')`** | Saves a separate copy of the definition even while Grasshopper is stuck in a solve, checks it, and names the component it is stuck on. The definition's own file is never touched. |
 | **Names everywhere** | Every tool takes the names `gh_batch` uses: refs, unique nicknames and short GUID prefixes, not only full GUIDs. |
 | **Agent guidance** | The built-in guide, connection note, tool descriptions and hints teach agents how to work in a few validated calls. |
 | **Lichen Thalli** | With [Lichen](https://github.com/yang-yibinn/Lichen) installed, the outline shows each Thallus with its author's description and properties. Hyperceps never changes a Thallus. |
@@ -100,7 +102,7 @@ are empty, and in the second round its agent answered correctly.
 An earlier pair on the first row's request, with a Hyperceps pre-release before `outline` and `sweep`, gave
 2.2x fewer tokens (raw total), 1.6x fewer turns and 2.6x fewer calls; its cost-weighted figure isn't
 available. These are single pairs, with one model and one app version at a time; that is their limit.
-They were run with Hyperceps 1.0 and 1.1; 1.1.4 has not been compared with Cordyceps.
+They were run with Hyperceps 1.0 and 1.1; later versions have not been compared with Cordyceps.
 
 ## Connecting
 
@@ -135,6 +137,17 @@ bridge version used in the local connection tests.
 </details>
 
 <details>
+<summary><strong>Codex</strong></summary>
+
+Add this to `config.toml` in the `.codex` folder of your user folder, then restart Codex:
+
+```toml
+[mcp_servers.hyperceps]
+url = "http://127.0.0.1:26930/mcp"
+```
+</details>
+
+<details>
 <summary><strong>Cursor, VS Code and other HTTP clients</strong></summary>
 
 ```json
@@ -158,8 +171,8 @@ bridge version used in the local connection tests.
 | `gh_batch` | Many canvas edits in one validated, undoable call ([contract](docs/gh-batch-schema.md)) |
 | `gh_canvas` | `outline`, components, values, groups, baking, variable parameters, port settings (one change per call) |
 | `gh_wire` | Connections |
-| `gh_document` | Save, clear, solver, `sweep`, snapshots, canvas and viewport capture |
-| `gh_script` | C# and Python script components (`edit` changes only the passages you send; `solve=true` returns what the script produced) |
+| `gh_document` | Save, `rescue` (a copy while Grasshopper is stuck), clear, solver, `sweep`, snapshots, canvas and viewport capture |
+| `gh_script` | C# and Python script components (`edit` changes only the passages you send; `solve=true` returns what the script produced), and `check`, which runs a short script without a component |
 | `gh_inspect` | Connection probe, status, outputs, `settings`, `tree`, data tracing, logs, and the agent's guide (`skill`) |
 | `rhino_scene` | Rhino objects, layers, selection, visibility |
 | `rhino_render` | Viewport, camera, materials, lighting, environments, render |

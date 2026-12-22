@@ -93,14 +93,15 @@ namespace Cordyceps.Tools.Unified
                 ["outline"] = new ActionInfo
                 {
                     Name = "outline",
-                    Description = "Read the canvas in one short call: each group with what flows in and out (with item counts), the sliders, toggles and value lists, and any errors. With group=, how a group is wired inside; with id=, what feeds one object and what it feeds",
+                    Description = "Read the canvas in one short call: each group with what flows in and out (with item counts), the sliders, toggles and value lists, and any errors. With group=, how a group is wired inside; with id=, what feeds one or several objects and what they feed",
                     Optional = new[] { "group", "id", "depth" },
-                    Example = "action='outline' OR action='outline', group='CROSS LINES' OR action='outline', group='[\"POINTS\",\"UPPER CURVES\"]' OR action='outline', group='network 1' OR action='outline', id='LOFT', depth=3",
+                    Example = "action='outline' OR action='outline', group='CROSS LINES' OR action='outline', group='[\"POINTS\",\"UPPER CURVES\"]' OR action='outline', group='network 1' OR action='outline', id='LOFT', depth=3 OR action='outline', id='[\"LOFT\",\"9ac1d04b\"]', depth=1",
                     Tips = new[] {
                         "Start here instead of list + group_list. One call shows the whole definition",
                         "For an unnamed group, copy its full label into group='(unnamed group 12ab34cd)' or use the bare ID. Both work in a JSON list too",
                         "group=: one line per object, upstream first, each with what feeds it ('L ← LOWER CURVES', '(graft)'); child groups are one line each, opened with their own name. A name may be the start of a longer group name if only one group matches",
                         "id=: what is around one object, depth=N wires each way (default 2, at most 10); the object is marked '*'",
+                        "To look at several objects, send id= a JSON list (up to 50 names or IDs) instead of one call each: one view, every object listed once, at most 150 lines. Names that don't resolve are in 'errors' beside the rest",
                         "A canvas without groups is described by its separate networks (largest first): inputs, named objects and ends. group='network 1' ('network' when there is one) lists every object of a network like a group's view, up to 250 lines per call",
                         "group='ungrouped' lists objects outside groups. On a canvas without groups use it alone for everything, including loose objects. Combining it with a network repeats that network. Real group names win",
                         "Lichen Thalli show as THALLUS with the author's description and properties; Hyperceps reads them but never changes them"
@@ -336,7 +337,7 @@ namespace Cordyceps.Tools.Unified
             [Description("Component type for 'add', search query for 'search', or type filter for 'list'")] string type = null,
             [Description("X position")] double x = double.NaN,
             [Description("Y position")] double y = double.NaN,
-            [Description("Component: GUID, 8+ char GUID prefix, gh_batch ref or unique nickname (group actions: also a group's name)")] string id = null,
+            [Description("Component: GUID, 8+ char GUID prefix, gh_batch ref or unique nickname (group actions: also a group's name; outline: also a JSON list)")] string id = null,
             [Description("JSON array of ids (each as for id)")] string ids = null,
             [Description("JSON array of moves: [{id,x,y},...]")] string moves = null,
             [Description("Nickname for rename/find/add")] string nickname = null,

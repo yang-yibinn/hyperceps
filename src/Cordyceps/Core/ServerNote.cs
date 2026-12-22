@@ -25,19 +25,19 @@ namespace Cordyceps.Core
         /// <summary>The note after its header (<see cref="SkillPairing.Header"/>).</summary>
         public const string Body = @"WORKING METHOD
 1. Read the canvas once with gh_canvas(action='outline') for groups, controls and problems.
-   Open a group with group='NAME', or a neighbourhood with id='NAME'. Without groups, choose
+   Open a group with group='NAME', or a neighbourhood with id='NAME' (or JSON lists). Without groups, choose
    group='network 1' for one network OR group='ungrouped' alone for everything, including loose items.
    Reserve gh_inspect(action='status') for detailed component states. Use category= to narrow it.
    Read Expression formulas and Point On Curve parameters with gh_inspect(action='settings', id='[...]').
 2. For two or more changes, use ONE gh_batch call; single-step tools are for a single change.
 3. Build one block per batch (typically 20-80 objects). Use options={""watch"": [""BLOCK OUTPUT""]}.
    Check the solve, watch and runtime messages. Skip a repeat outline when a solved batch or
-   completed sweep answers the question. Check restore completion. A batch reports new or changed problems.
+   completed sweep answers the question. A batch reports new or changed problems.
 4. Graft, flatten, simplify and reverse are port settings (inputModifiers / outputModifiers), not
    Graft Tree / Flatten Tree / Simplify Tree / Reverse List components. A list of values is one panel,
    one value per line - not a comma list plus Text Split.
 5. Refer to existing objects by nickname (or GUID prefix) and reuse refs from earlier batches. These
-   names work as the id in EVERY tool, not only gh_batch.
+   names work as the id in EVERY tool.
 6. After a change that affects tree structure, check those outputs with gh_inspect(action='tree').
 7. Send the real gh_batch: a batch with errors changes nothing and lists them all, so a dry run of the
    whole block only means writing it twice. Use options.dryRun to try a few guessed names first.
@@ -50,16 +50,16 @@ put each block in a group named in capitals after what it makes; refs are lowerc
 LICHEN THALLI: groups that outline shows as THALLUS carry the author's description and properties;
 read them to understand a block's purpose. Hyperceps never changes a Thallus (its members, name,
 colour or hidden T output); the user does that in Grasshopper with Lichen.
-SCRIPTS: omit the built-in 'out' from gh_script configure outputs. Add solve=true for results and
-messages. To change part of a script, edit with only the changed passages
-(edits='[{""old"": ""..."", ""new"": ""...""}]'), never the whole script again.
+SCRIPTS: to check geometry or results use gh_script(action='check'); nothing goes on the canvas. In
+configure, omit the built-in 'out' output. solve=true returns results and messages. To change part of
+a script, edit with only the changed passages, never the whole script again.
 BUSY IS NOT DEAD: a call that finds Grasshopper busy waits up to 15 s, then says what is solving and
 does nothing. If a call is slow or silent, call gh_inspect(action='connection'), which always answers:
-solving=true -> wait and retry; modal_inferred=true -> a dialog is open in Rhino that only the user can
-close, so stop and tell them. Each result's ""status"" names the .gh file it acted on (the focused tab).
+solving=true -> wait and retry; modal_inferred=true -> a dialog in Rhino that only the user can close:
+tell them. Stuck for minutes -> gh_document(action='rescue') still saves a copy. Each result's ""status"" names the .gh file it acted on (the focused tab).
 CLUSTERS: in a cluster editor never suggest F5; gh_document(action='recompute') is cluster-safe.
 
-Each tool lists its actions in its description; action='help' gives details.
+Any tool's action='help' gives details.
 Resources: gh://skill (the guide), gh://docs/getting-started, gh://docs/common-errors, gh://component/{name}
 ";
     }

@@ -59,8 +59,10 @@ operation timed out") while Grasshopper keeps working, for example a `gh_batch` 
 that slow.
 
 A script that never finishes (a loop over every pair of thousands of items) can't be stopped from
-here, and Escape doesn't stop it either: only closing Rhino ends it, and an unsaved definition is
-lost. Tell the user rather than retrying.
+here, and Escape doesn't stop it either: only closing Rhino ends it. First save a copy with
+`gh_document(action='rescue')`, which works while Grasshopper is stuck and names the component it is
+stuck on. Then tell the user where the copy is, that the Rhino model isn't in it, and to turn the solver
+off (Solution menu, Disable Solver) before opening it.
 
 | What you see | What it means | What to do |
 |---|---|---|
@@ -112,6 +114,7 @@ the MCP protocol.
 | `configure` returns `success:false` with `codeSet:false` and a `sourceError` | The parameter changes were applied but the source write failed | The component's params reflect the new configuration and its code is unchanged — a detectable partial apply. Fix the cause named in `sourceError`, then call `gh_script(action='set')` with just the code. |
 | Code was set, no error anywhere, and the component keeps producing its old results | Storing source is not the same as recompiling. Rhino builds a program from the script and keeps running that one, so a component whose source was replaced goes on executing the previous build until something invalidates it | `set`/`configure` now ask for the rebuild themselves and report it: `rebuilt:true` means the new program is what the next solve runs. `rebuilt:false` comes two ways, and they are opposite facts: `rebuildSkipped` means the component has no rebuild hooks and recompiles from its own source member — expire it (change an input, or `gh_document(action='recompute')`) and re-check. `rebuildFailed` means a hook threw and the component is probably *still running the old program* — the reason names the exception, and `gh_inspect(action='log')` carries the probe trace. |
 | A script has two outputs named `out` | `configure` included the built-in port | Omit the built-in `out` at index 0. Before changing existing ports, inspect the wires and retain all intended custom outputs. |
+| `check` answers "Rhino's script engine can't run a check here" | Rhino's script engine isn't there or changed in an update; the script never ran | Use a temporary script component instead (`gh_inspect(action='skill', topic='scripts')`) |
 | `set` succeeded but an output is empty | A successful write alone does not confirm a solve | Use `solve=true` when writing code and check `results`, `messages` and any `notSolved` reason. For an existing script, use `gh_canvas(action='outline', id='SCRIPT')` for its problems and `gh_inspect(action='reports')` for printed output. |
 | `verified` (on `set`) or `sourceDiverged` (on `get`) is missing entirely | The running program could not be read at all — most often because the component has never built | Not a silent match: `verificationSkipped` (on `set`) or `runningSourceUnavailable` (on `get`) carries the reason, and the probe trace is in `gh_inspect(action='log')`. Never read an absent `verified`/`sourceDiverged` as agreement. |
 | `get` reports `sourceDiverged:true` | The stored source and the running program are not identical | Usually expected, not a fault: Rhino rewrites the `RunScript` signature of SDK-mode C# scripts while building them. `runningSource` in the response is what actually executes — compare against that, not against `source`. |

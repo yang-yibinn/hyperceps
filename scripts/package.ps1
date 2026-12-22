@@ -62,6 +62,13 @@ $skillVersion = if ($skillLine) { $skillLine.Matches[0].Groups[1].Value } else {
 if (-not $version -or $version -ne $skillVersion) {
     throw "Version mismatch: plugin '$version', skill '$skillVersion'. Make them equal before packaging."
 }
+# The package description must say what this version changes, near the top: Food4Rhino shows only its first
+# 300 characters or so beside the Install button.
+$manifestText = Get-Content (Join-Path $repo 'packaging\yak\manifest.template.yml') -Raw
+$newIn = $manifestText.IndexOf("New in ${version}: ") - $manifestText.IndexOf('description: |')
+if ($newIn -lt 0 -or $newIn -gt 200) {
+    throw "packaging\yak\manifest.template.yml needs a line 'New in ${version}: ...' as its second paragraph. Write what changed before packaging."
+}
 Step "Packaging Hyperceps $version for platform '$Platform'"
 
 # 2. Build and test.

@@ -42,6 +42,7 @@ namespace Cordyceps.Tests
                     "`gh_inspect(action='tree'",
                     "`gh_document(action='sweep'",
                     "`edit` with only the changed passages",
+                    "`gh_script(action='check')`",
                     "`solve=true`",
                     "`\"nudge\"`",
                     "the `rhino_*` tools are long",
@@ -57,6 +58,7 @@ namespace Cordyceps.Tests
                     "waits up to 15 s",
                     "`gh_inspect(action='connection')`, which answers at once",
                     "keep each solve well under",
+                    "`gh_document(action='rescue')` still saves a copy",
                     "`modal_inferred=true`",
                     "`authorDescription` and `authorProperties`",
                     "Hyperceps never changes a Thallus",
@@ -121,6 +123,9 @@ namespace Cordyceps.Tests
                 },
                 ["scripts"] = new[]
                 {
+                    "Nothing is placed on the canvas or in its undo history",
+                    "**Only read.**",
+                    "tell the user. Make changes with `gh_batch`",
                     "`out` at index 0",
                     "the ports exist only after `configure`",
                     "Each `old` must occur exactly once",

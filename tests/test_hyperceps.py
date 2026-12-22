@@ -842,6 +842,45 @@ async def outline(gh):
     expect(not missing["success"] and "group='network'" in missing["error"], "'network 2' should say there is one network", missing)
 
 
+@check("several", "outline and outputs read several objects in one call; an unknown name is reported beside the rest; one id answers as before")
+async def several(gh):
+    await gh.clear()
+    r = await gh.batch(
+        components=[
+            {"ref": "s_count", "slider": {"min": 0, "max": 10, "value": 4, "decimals": 0}, "nickname": "S COUNT"},
+            {"ref": "s_series", "type": "Series"},
+            {"ref": "s_end", "param": "Number", "nickname": "S END"},
+            {"ref": "s_far", "panel": "far away", "nickname": "S FAR"},
+        ],
+        wires=[["S COUNT", "s_series.C"], ["s_series.S", "S END"]],
+        groups=[{"name": "S GROUP", "members": ["s_far"]}])
+    expect(r["ok"], "setup failed", r)
+
+    view = await gh.call("gh_canvas", action="outline", id=json.dumps(["S COUNT", "S END", "S FAR", "S COUNT"]), depth=1)
+    lines = view.get("objects", [])
+    marked = [l for l in lines if l.startswith("* ")]
+    expect(view["success"] and view["around"] == ["S COUNT", "S END", "S FAR"] and len(lines) == 4 and len(marked) == 3,
+           "three objects and the Series between them, each once", view)
+    expect('"S COUNT"' in lines[0] and " Series" in lines[1] and '"S END"' in lines[2] and '"S FAR"' in lines[3] and "[S GROUP]" in lines[3],
+           "upstream first, the unconnected panel after the chain with its group", lines)
+    one = await gh.call("gh_canvas", action="outline", id="S END", depth=1)
+    expect(one["success"] and one["around"] == "S END" and len(one["objects"]) == 2, "a single id should answer as before", one)
+    part = await gh.call("gh_canvas", action="outline", id=json.dumps(["S END", "S NOPE", "S GROUP"]), depth=1)
+    expect(not part["success"] and part["around"] == ["S END"] and len(part["errors"]) == 2 and part["errors"][0].startswith("id[1]")
+           and "S GROUP" in part["errors"][1], "the found object should be shown beside two errors", part)
+
+    out = await gh.call("gh_inspect", action="outputs", id=json.dumps(["s_series", "S END", "S NOPE"]))
+    expect(not out["success"] and len(out["errors"]) == 1 and out["errors"][0].startswith("id[2]"), "one unknown name, one error", out)
+    expect([o["name"] for o in out["objects"]] == ["Series", "Number"]
+           and all([float(v) for v in o["outputs"][0]["preview"]] == [0.0, 1.0, 2.0, 3.0] for o in out["objects"]),
+           "both objects should give 0, 1, 2, 3", out)
+    single = await gh.call("gh_inspect", action="outputs", id="S END")
+    expect(single["success"] and "objects" not in single and single["outputs"] == out["objects"][1]["outputs"],
+           "a single id should answer as before, with the same outputs", single)
+    bad = await gh.call("gh_inspect", action="outputs", id="[743e31f1, 771e4825]")
+    expect(not bad["success"] and "JSON list of strings" in bad["error"], "names without quotes should be explained", bad)
+
+
 @check("sweep", "sweep moves a slider, value list or toggle through values, reports each, and always puts it back")
 async def sweep(gh):
     await gh.clear()
@@ -959,6 +998,78 @@ async def script(gh):
     near = await gh.call("gh_canvas", action="outline", id="REMARKS", depth=0)
     expect(any("remark: remark one (+1 more)" in line for line in near.get("objects", [])),
            "outline shows a component's remarks on its line", near)
+
+
+@check("offcanvas", "gh_script check runs a script without touching the canvas: right answers from lists, trees and C#, errors with their line, copies only, and a warning when the Rhino model changes")
+async def offcanvas(gh):
+    await gh.clear()
+    r = await gh.batch(
+        components=[
+            {"ref": "k_count", "slider": {"min": 1, "max": 9, "value": 3, "decimals": 0}, "nickname": "K COUNT"},
+            {"ref": "k_series", "type": "Series"},
+            {"ref": "k_circle", "type": "Curve/Primitive/Circle"},
+            {"ref": "k_crvs", "param": "Curve", "nickname": "K CURVES"},
+            {"ref": "k_tree", "param": "Curve", "nickname": "K TREE", "inputModifiers": {"0": "graft"}},
+            {"ref": "k_dec", "type": "Deconstruct"},
+        ],
+        set=[{"target": "k_series.S", "value": 1}],
+        wires=[["K COUNT", "k_series.C"], ["k_series.S", "k_circle.R"], ["k_circle.C", "K CURVES"], ["k_circle.C", "K TREE"]])
+    expect(r["ok"], "setup failed", r)
+    before = await gh.listing()
+
+    async def run(code, read=None):
+        return await gh.call("gh_script", action="check", code=code, **({"read": json.dumps(read)} if read else {}))
+
+    # Radii 1, 2, 3: lengths add up to 2*pi*6 = 37.6991.
+    crvs = {"crvs": "K CURVES"}
+    a = await run("print('hello')\nreport = {'n': len(crvs), 'total': round(sum(c.GetLength() for c in crvs), 4)}", crvs)
+    expect(a["success"] and a["report"] == {"n": 3, "total": 37.6991} and a["printed"] == "hello" and a["read"] == {"crvs": "3"}
+           and "warning" not in a and a["ms"] < 15000, "python on a list", a)
+    a = await run("report = ['%s %.3f' % (cells.Path(i), cells.Branch(i)[0].GetLength()) for i in range(cells.BranchCount)]",
+                  {"cells": {"from": "K TREE", "access": "tree"}})
+    expect(a["success"] and len(a["report"]) == 3 and a["report"][2].endswith("} 18.850") and a["read"] == {"cells": "3 in 3 branches"}, "python on a tree", a)
+    a = await run("// #! csharp\nreport = ((Rhino.Geometry.Curve)first).GetLength().ToString(\"0.000\");", {"first": {"from": "K CURVES", "access": "item"}})
+    expect(a["success"] and a["report"] == "6.283" and "warning" not in a, "C# on the first item", a)
+    a = await run("report = type(first).__name__", {"first": {"from": "k_circle.0", "access": "item"}})
+    expect(a["success"] and a["report"] == "Circle", "an output named by port gives its own type", a)
+    a = await run("report = ids", {"ids": {"from": "K CURVES", "access": "ids"}})
+    expect(a["success"] and a["report"] == [None, None, None], "curves made in Grasshopper reference no Rhino object", a)
+
+    # Mistakes come back with the line of the code that was sent.
+    a = await run("x = 1\ny = crvs[99]", crvs)
+    expect(not a["success"] and "out of range" in a["error"] and a["line"] == 2, "a runtime error should name line 2", a)
+    a = await run("#! python 3\nx = 1\ny = = 2")
+    expect(not a["success"] and "syntax" in a["error"] and a["line"] == 3, "a typo should name line 3", a)
+    a = await run("report = 1", {"a": "K NOPE", "b": "k_dec"})
+    expect(not a["success"] and a["error"].startswith("The check didn't run") and "K NOPE" in a["error"] and "several outputs" in a["error"],
+           "both wrong names should be listed and nothing run", a)
+    a = await run("x = 1")
+    expect(a["success"] and a["report"] is None and "didn't set 'report'" in " ".join(a.get("notes", [])), "a forgotten report should be said", a)
+
+    # The script works on copies.
+    a = await run("import Rhino.Geometry as rg\nfor c in crvs: c.Transform(rg.Transform.Scale(rg.Point3d.Origin, 10))\nreport = round(crvs[0].GetLength(), 2)", crvs)
+    expect(a["success"] and a["report"] == 62.83, "the script may change its own copies", a)
+    a = await run("report = round(crvs[0].GetLength(), 3)", crvs)
+    expect(a["report"] == 6.283, "the canvas's curves should be unchanged", a)
+
+    # A script that changes the Rhino model is reported; one that only reads it is not.
+    a = await run("import Rhino\nreport = len(list(Rhino.RhinoDoc.ActiveDoc.Objects))")
+    expect(a["success"] and "warning" not in a, "reading the model should give no warning", a)
+    a = await run("import Rhino\nreport = str(Rhino.RhinoDoc.ActiveDoc.Objects.AddPoint(Rhino.Geometry.Point3d(1, 2, 3)))")
+    expect(a["success"] and "1 Rhino object(s) added" in a.get("warning", ""), "adding a point should be reported", a)
+    point = a["report"]
+    a = await run(f"import Rhino, System\nreport = Rhino.RhinoDoc.ActiveDoc.Objects.Delete(System.Guid('{point}'), True)")
+    expect(a["report"] is True and "1 Rhino object(s) deleted" in a.get("warning", ""), "deleting the test's own point should be reported", a)
+
+    a = await run("import Grasshopper\ndoc = Grasshopper.Instances.ActiveCanvas.Document\nfor o in doc.Objects:\n    if o.NickName == 'K CURVES': o.ExpireSolution(False)\ndoc.NewSolution(False)")
+    expect(a["success"] and "1 canvas output(s) recalculated" in a.get("warning", ""), "a script that recalculates one object should be reported", a)
+    a = await run("import Grasshopper\nGrasshopper.Instances.ActiveCanvas.Document.NewSolution(True)")
+    expect(a["success"] and "output(s) recalculated" in a.get("warning", ""), "a script that recomputes everything should be reported", a)
+    for _ in range(3):  # each call also has Grasshopper refresh Hyperceps's own component, which is not the script's doing
+        a = await run("import Rhino, time\nfor i in range(10):\n    time.sleep(0.01)\n    Rhino.RhinoApp.Wait()\nreport = 1")
+        expect(a["success"] and "warning" not in a, "Hyperceps's own refresh should not be blamed on the script", a)
+
+    expect(same_listing(before, await gh.listing()), "checks should leave the canvas exactly as it was", diff_listing(before, await gh.listing()))
 
 
 @check("edit", "gh_script edit replaces only the passages sent, across line endings, solves with solve=true, and changes nothing when an edit doesn't match once")
@@ -1233,6 +1344,71 @@ async def busy(gh):
         expect(float(await gh.value("B COUNT")) == 3, "the slider is back at 3 after the fast sweep")
     finally:
         await release(task)
+
+
+@check("rescue", "gh_document rescue saves a complete copy at once while a script holds Grasshopper, names what it is stuck on, never replaces a file and leaves the definition's own file alone")
+async def rescue(gh):
+    await gh.clear()
+    r = await gh.batch(
+        components=[{"ref": "r_block", "type": "Python 3 Script", "nickname": "R BLOCKER"},
+                    {"ref": "r_count", "slider": {"min": 1, "max": 10, "value": 7, "decimals": 0}, "nickname": "R COUNT"},
+                    {"ref": "r_series", "type": "Series"}, {"ref": "r_note", "panel": "KEEP THIS TEXT", "nickname": "R NOTE"}],
+        wires=[["R COUNT", "r_series.C"]], groups=[{"name": "R GROUP", "members": ["r_block"]}])
+    expect(r["ok"], "setup failed", r)
+    awake = "#! python 3\na = 1"
+    r = await gh.call("gh_script", action="configure", id="R BLOCKER", inputs="[]", outputs=json.dumps([{"name": "a"}]), code=awake, solve=True)
+    expect(r["success"], "configuring the blocking script failed", r)
+    own = Path(gh.scratch)
+    own_before = own.stat().st_mtime_ns
+    made, task = [], None
+    try:
+        task = asyncio.create_task(gh.call("gh_script", action="set", id="R BLOCKER", solve=True, code="#! python 3\nimport time\ntime.sleep(9)\na = 2"))
+        for _ in range(60):
+            if ((await gh.call("gh_inspect", action="connection")).get("grasshopper") or {}).get("solving"):
+                break
+            await asyncio.sleep(0.1)
+        started = time.monotonic()
+        r = await gh.call("gh_document", action="rescue")
+        took = time.monotonic() - started
+        made += [c["file"] for c in r.get("copies", [])]
+        expect(r["success"] and len(r["copies"]) >= 1 and not task.done(), "a copy should be saved while Grasshopper is still held", r)
+        expect(took < 5, f"it shouldn't wait for Grasshopper; it took {took:.1f} s")
+        copy = Path(r["copies"][0]["file"])
+        expect(copy.exists() and copy.parent == own.parent and " RESCUE " in copy.name and copy.suffix == ".gh", "the copy goes beside the definition", r)
+        expect(any("Python 3 Script" in s and "R BLOCKER" in s and "[R GROUP]" in s for s in r.get("stuckOn", [])), "it should name the stuck script and its group", r)
+        expect("turn the solver off" in r.get("next", ""), "it should warn about opening the copy", r)
+        second = await gh.call("gh_document", action="rescue")
+        made += [c["file"] for c in second.get("copies", [])]
+        expect(second["success"] and second["copies"][0]["file"] != r["copies"][0]["file"], "a second copy must not replace the first", second)
+        held = await task
+        task = None
+        expect(held["success"] and held.get("solved") is True, "the held call should finish normally afterwards", held)
+        expect(own.stat().st_mtime_ns == own_before, "the definition's own file must not be touched")
+
+        # The copy against a normal save of the same canvas, value by value. Only the script's text may differ.
+        code = '''// #! csharp
+System.Func<GH_IO.Serialization.GH_Archive, System.Collections.Generic.List<string>> values = a => {
+    var list = new System.Collections.Generic.List<string>();
+    foreach (var e in System.Linq.Enumerable.Where(System.Xml.Linq.XDocument.Parse(a.Serialize_Xml()).Descendants(), e => !e.HasElements)) list.Add(e.Name.LocalName + ":" + (string)e.Attribute("name") + "=" + e.Value);
+    return list; };
+var fresh = new GH_IO.Serialization.GH_Archive(); fresh.AppendObject(Grasshopper.Instances.ActiveCanvas.Document, "Definition");
+var normal = new GH_IO.Serialization.GH_Archive(); normal.Deserialize_Binary(fresh.Serialize_Binary()); // through a file's form too: an empty colour becomes 0;0;0;0 there
+var copy = new GH_IO.Serialization.GH_Archive(); bool read = copy.ReadFromFile(@"%s");
+var a = values(normal); var b = values(copy);
+report = new System.Collections.Generic.List<object> { read, a.Count, b.Count, System.Linq.Enumerable.Count(System.Linq.Enumerable.Except(a, b)), System.Linq.Enumerable.Any(b, x => x.Contains("KEEP THIS TEXT")) };''' % copy
+        same = await gh.call("gh_script", action="check", code=code)
+        expect(same["success"] and same["report"][0] is True and same["report"][1] == same["report"][2] and same["report"][3] == 0 and same["report"][4] is True,
+               "the copy should match a normal save", same)
+
+        idle = await gh.call("gh_document", action="rescue")
+        made += [c["file"] for c in idle.get("copies", [])]
+        expect(idle["success"] and "stuckOn" not in idle and "solver" not in idle["next"], "it also works while Grasshopper is free", idle)
+    finally:
+        if task is not None:
+            await task
+        for f in made:
+            if " RESCUE " in Path(f).name:
+                Path(f).unlink(missing_ok=True)
 
 
 @check("fixes", "Saving without a path uses the definition's own file; images save to paths over 260 characters; a built-in type wins over plugin namesakes; the time-limit error explains itself")

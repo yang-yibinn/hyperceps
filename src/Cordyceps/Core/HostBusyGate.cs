@@ -59,6 +59,9 @@ namespace Cordyceps.Core
             }
         }
 
+        /// <summary>For a batch that was refused: said first, because a long error is cut at its end.</summary>
+        public const string NothingChanged = "Nothing was changed. ";
+
         /// <summary>What is keeping Grasshopper busy, and what to do about it.</summary>
         public static string Message(HostStatus status, DateTime nowUtc)
         {
@@ -68,14 +71,14 @@ namespace Cordyceps.Core
                 var doc = string.IsNullOrEmpty(status.SolvingDocumentName) ? "the definition" : $"'{status.SolvingDocumentName}'";
                 var age = status.SolvingSince.HasValue ? " for " + Duration(nowUtc - status.SolvingSince.Value) : "";
                 return $"Grasshopper has been solving {doc}{age}, so this call stopped before reaching it. "
-                     + $"Try again when the solve ends; {probe} A script that never finishes can't be stopped from here: "
-                     + "tell the user, who can wait or close Rhino (unsaved work is lost).";
+                     + $"Try again when the solve ends; {probe} If it never ends, it can't be stopped from here: "
+                     + "save a copy with gh_document(action='rescue') and tell the user, who can wait or close Rhino.";
             }
 
             var silent = status.HeartbeatAgeMs.HasValue ? " for " + Duration(TimeSpan.FromMilliseconds(status.HeartbeatAgeMs.Value)) : "";
             if (status.UiWorkInProgress)
                 return $"Grasshopper is still busy with an earlier call{silent}, so this call stopped before reaching it. "
-                     + $"Try again when that finishes; {probe}";
+                     + $"Try again when that finishes; {probe} If it never does, gh_document(action='rescue') saves a copy even now.";
 
             return $"Rhino hasn't responded{silent} and nothing is solving: a dialog is probably open in Rhino. "
                  + "This call stopped before reaching it. Ask the user to check Rhino rather than retrying.";

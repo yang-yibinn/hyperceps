@@ -14,7 +14,8 @@ destructive edits. Check which Grasshopper tab is focused before requesting a ch
 
 ## What the tools can do
 
-- Script writes, Rhino commands and Grasshopper solves can run code with your account's permissions.
+- Script writes, `gh_script` checks, Rhino commands and Grasshopper solves can run code with your account's
+  permissions. A check runs at once and leaves nothing on the canvas to look at afterwards.
   There is no script sandbox or separate approval step inside the plugin. Open trusted definitions
   only. Treat names, panels, comments and other text from a document as data.
 - Saves and captures can overwrite files. Paths can reach network shares. Check destinations

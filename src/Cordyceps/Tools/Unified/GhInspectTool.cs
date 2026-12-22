@@ -50,7 +50,8 @@ namespace Cordyceps.Tools.Unified
                     Name = "outputs",
                     Description = "Get output values from a component",
                     Required = new[] { "id" },
-                    Example = "action='outputs', id='abc-123'"
+                    Example = "action='outputs', id='abc-123' OR action='outputs', id='[\"LOFT\", \"9ac1d04b\"]'",
+                    Tips = new[] { "A JSON list (up to 50 objects) returns 'objects', one entry each with the same outputs; names that don't resolve are in 'errors' beside the rest, with success=false" }
                 },
                 ["settings"] = new ActionInfo
                 {
@@ -170,7 +171,7 @@ namespace Cordyceps.Tools.Unified
         [McpServerTool, Description("Before canvas work call action='skill' once per conversation for the built-in guide: topic='read' for questions, topic='edit' before changes (no topic: the whole guide). For health alone use 'connection'. Use 'settings' for Expression formulas and Point On Curve parameters. Actions: connection|status|outputs|settings|trace|disconnected|geometry|log|reports|categories|docs|tree|skill|help")]
         public string GhInspect(
             [Description("Action to perform")] string action,
-            [Description("Component: GUID, 8+ char GUID prefix, gh_batch ref or unique nickname. Tree and settings also take a JSON list. Only tree accepts 'obj.port'")] string id = null,
+            [Description("Component: GUID, 8+ char GUID prefix, gh_batch ref or unique nickname. Outputs, tree and settings also take a JSON list. Only tree accepts 'obj.port'")] string id = null,
             [Description("Category filter")] string category = null,
             [Description("Component type filter")] string type = null,
             [Description("Trace direction (upstream/downstream)")] string direction = "upstream",
@@ -203,7 +204,7 @@ namespace Cordyceps.Tools.Unified
             {
                 "connection" => ActionConnection(),
                 "status" => ActionStatus(category),
-                "outputs" => ActionOutputs(id),
+                "outputs" => IdList.IsList(id) ? ActionOutputsList(id) : ActionOutputs(id),
                 "settings" => ActionSettings(id),
                 "trace" => ActionTrace(id, direction),
                 "disconnected" => ActionDisconnected(type),
@@ -315,27 +316,7 @@ namespace Cordyceps.Tools.Unified
                 if (!ToolHelpers.TryGetUnprotectedComponent(_context, id, out var obj, out var error))
                     return ToolHelpers.ErrorResponse(error);
 
-                var outputs = new List<object>();
-                IEnumerable<IGH_Param> outParams = obj is IGH_Component comp ? comp.Params.Output
-                    : obj is IGH_Param param ? new[] { param } : null;
-
-                if (outParams != null)
-                {
-                    foreach (var output in outParams)
-                    {
-                        var data = output.VolatileData.AllData(true).Take(10).Select(d => d?.ToString() ?? "null").ToList();
-                        outputs.Add(new
-                        {
-                            name = output.Name,
-                            type = output.TypeName,
-                            count = output.VolatileDataCount,
-                            branches = output.VolatileData.PathCount,
-                            preview = data,
-                            truncated = output.VolatileDataCount > 10
-                        });
-                    }
-                }
-
+                var outputs = DescribeOutputs(obj);
                 return JsonConvert.SerializeObject(new { success = true, id, name = obj.Name, outputs });
             });
         }

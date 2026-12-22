@@ -5,7 +5,7 @@ description: Guide to reading and editing Grasshopper definitions with Hyperceps
 
 # Working with Grasshopper through Hyperceps
 
-This skill is for Hyperceps 1.1.4.
+This skill is for Hyperceps 1.1.5.
 If you read this through `gh_inspect(action='skill')` or `gh://skill`, you're ready. If you opened
 a standalone copy, call `gh_inspect(action='skill')` before canvas work, even at the same version.
 Skip the guide for a connection check alone.
@@ -17,42 +17,42 @@ the core: `gh_inspect(action='skill', topic='batch,trees')`.
 - `batch`: before any change (conventions, writing a batch, results, examples)
 - `trees`: data-tree mistakes and their fixes
 - `sweep`: a slider, value list or toggle at several values
-- `scripts`: C# and Python script components
+- `scripts`: checks in one call; script components
 
 ## Start here
 
-Every call is a round trip. Choose when to batch without waiting for the user to ask.
+Every call is a round trip. Choose when to batch without waiting to be asked.
 
 | Situation | Use |
 | --- | --- |
-| Reading the canvas | `gh_canvas(action='outline')`, then `group='NAME'` (or a JSON list) for how a group is wired inside, or `id='NAME'` for what is around one object. Without groups, `group='network 1'` for one network or `group='ungrouped'` alone for everything, including loose items |
+| Reading the canvas | `gh_canvas(action='outline')`, then `group='NAME'` for how a group is wired inside or `id='NAME'` for what is around an object; a JSON list reads several in one call. Without groups, `group='network 1'` for one network or `group='ungrouped'` alone for everything, including loose items |
 | Whole-canvas problems | `outline` gives a summary and `problems`. Reserve `gh_inspect(action='status')` for detailed component states. Narrow with `category=` where possible |
 | Expression formulas and Point On Curve positions | `gh_inspect(action='settings', id='["LOWER","9ac1d04b"]')` returns the stored `expression` or `parameter`, for one name or a JSON list of up to 50. Check `errors` alongside `settings` for partial results |
 | Checking branch paths | `gh_inspect(action='tree', id='[...]')` - several outputs at once |
 | Two or more changes of any kind (add + wire, several values, a whole block) | **one `gh_batch` call**, with `options={"watch": ["OUTPUT"]}` for the item counts |
 | Exactly one change (one value, one wire, one move) | the single-step tool (`gh_canvas`, `gh_wire`) |
 | Results at several slider (value list, toggle) values | one `gh_document(action='sweep', id='SLIDER', values='[...]', watch='[...]')` |
+| Checking geometry or results | `gh_script(action='check')`: a short script on outputs you name, nothing placed on the canvas |
 | Script code (C#, Python) | `gh_script`: `edit` with only the changed passages; `solve=true` for results and errors |
 
 A `"nudge"` field in a result means several single-step edits in a row: switch to `gh_batch`.
 
-If your app loads tools on demand (Claude Code does), load `gh_canvas`, `gh_batch` and `gh_inspect`
-(and `gh_script` for script work) in one step: each step costs a turn, and tools you won't use (the
-`rhino_*` tools are long) make every later turn longer.
+If your app loads tools on demand (Claude Code does), load `gh_canvas`, `gh_batch`, `gh_inspect`
+and `gh_script` in one step: each step costs a turn. Skip tools you won't use (the `rhino_*` tools are long).
 
 **Read once.** Open just the groups you need; without groups, one network or `ungrouped`.
 Combining them repeats the network.
 
 **Stop when the result answers the question.** Skip a repeat outline after a solved batch with
-expected `watch` values and no unresolved problems, or a successful sweep covering all requested
-values with the control restored and the solve complete. Check unexpected or missing results. A batch
-reports new or changed problems. Use `outline` for a whole-canvas check, including a final overview.
+expected `watch` values and no unresolved problems, or a completed sweep that
+restored its control. Check unexpected or missing results. A batch
+reports new or changed problems. Use `outline` for a whole-canvas check.
 
 **Names.** A **ref** from a batch on the same document, a **unique nickname** (both case-sensitive),
 or a **GUID** or **GUID prefix** of 8+ characters (the short ids `outline` shows) works as the `id` in
 **every** Hyperceps tool; group actions also take a group's name. Default
 nicknames are not unique ("Item", "Split"): use the GUID prefix unless an object has a capitalised
-nickname. Refs last for the Grasshopper session; after a restart or reopening, re-read with `outline`.
+nickname. Refs last until Grasshopper restarts; then re-read with `outline`.
 
 **Always:**
 - **Saving is the user's**: save the definition only when the user asks (`gh_document(action='save')`).
@@ -60,11 +60,12 @@ nickname. Refs last for the Grasshopper session; after a restart or reopening, r
 - **The solver**: if the user has turned it off, it stays off; never turn it on yourself without asking.
 - **Busy Grasshopper**: a call waits up to 15 s, then says what is solving and does nothing. Check with
   `gh_inspect(action='connection')`, which answers at once, rather than sending other calls;
-  `modal_inferred=true` means a dialog in Rhino that only the user can close. The Claude app may give
-  up on a call after about a minute while Grasshopper keeps working: keep each solve well under that.
+  `modal_inferred=true` means a dialog in Rhino that only the user can close. If a solve runs for
+  minutes, `gh_document(action='rescue')` still saves a copy: tell the user where. The Claude app may
+  give up on a call after about a minute: keep each solve well under that.
 - **Lichen Thalli** (groups shown as `THALLUS`): read their `authorDescription` and `authorProperties`
-  (`outline` with `group=`) before working out a block's purpose from its geometry. Hyperceps never
-  changes a Thallus (members, name, colour, nesting, hidden T output) and refuses if asked. Put new
+  (`outline` with `group=`) before guessing a block's purpose. Hyperceps never
+  changes a Thallus (members, name, colour, T output). Put new
   objects that belong in one in a group of their own and tell the user which to add (Thallus
   right-click menu, "Add selected objects to Thallus").
 
@@ -86,7 +87,7 @@ gh_canvas(action='outline', group='CROSS LINES')
   `(graft)` is a port setting, and `[GROUP]` says where an outside source sits. A child group is one
   line; open it with its own name.
 - For an unnamed group, copy the label into `group='(unnamed group 12ab34cd)'` or use the bare ID
-  `group='12ab34cd'`. Both work in a JSON list of groups. Use the ID if a group name also matches.
+  `group='12ab34cd'`. Both work in a list. Use the ID if a group name also matches.
 - `remark: …` on an object's line is a remark its component added (a script's `AddRuntimeMessage`):
   information, not a problem, so it isn't counted in the summary or listed in `problems`.
 - Without groups, the overview lists each separate network (largest first) with its inputs, named
@@ -95,7 +96,7 @@ gh_canvas(action='outline', group='CROSS LINES')
   rest are named so you can open them with `id=`.
 - `group='ungrouped'` lists objects outside groups, up to 250 lines per call. Without groups this
   includes every network. Use the overview's `unconnected` list for loose items. Real group names win.
-- `id='NAME'` (and `depth=`, wires each way) shows the neighbourhood of one object.
+- `id='NAME'` (and `depth=`, wires each way) shows what is around an object, or several.
 
 ## Topic `batch`: making changes
 
@@ -266,9 +267,29 @@ gh_document(action='sweep', id='DIVISION COUNT', values='[5,7,9]', watch='["DIAG
 
 ## Topic `scripts`: script components
 
-### Temporary checker scripts
+### A check in one call
 
-Set one up in three calls. In `configure`, list all custom outputs to keep. Omit the built-in
+`check` runs a short script on outputs of the canvas and returns its `report`. Nothing is placed on the
+canvas or in its undo history, so use it instead of a temporary script component.
+
+```
+gh_script(action='check',
+          read='{"crvs": "ROOF CURVES", "cells": {"from": "cells.0", "access": "tree"}}',
+          code='report = {"cells": cells.DataCount, "short": [i for i, c in enumerate(crvs) if c.GetLength() < 0.5]}')
+# → "report": {"cells": 40, "short": [3]}, "read": {"crvs": "12", "cells": "40 in 8 branches"}
+```
+
+- `access`: `list` (default: every item in one list), `tree` (`cells.BranchCount`, `cells.Branch(i)`),
+  `item` (the first one) or `ids` (the Rhino objects a parameter references).
+- Python 3 unless the code starts with `// #! csharp`. Errors come with their `line`. For the Rhino model,
+  `import Rhino` and use `Rhino.RhinoDoc.ActiveDoc`.
+- **Only read.** The script gets copies of the data. If the reply has a `warning`, the script changed
+  something: tell the user. Make changes with `gh_batch`.
+- Ask everything in one check, and report counts and exceptions rather than every value.
+
+### A checker on the canvas
+
+Only to `sweep` or `watch` it, or when the user wants to keep it. Three calls. In `configure`, list all custom outputs to keep. Omit the built-in
 `out` at index 0. Listing it creates a duplicate.
 
 ```
@@ -278,12 +299,10 @@ gh_script(action='configure', id='checker',
           outputs='[{"name": "report"}]',
           code='#! python 3\nreport = f"{len(crvs)} curves"')
 gh_batch(wires=[["POINTS", "checker.crvs"]], options={"watch": ["checker.report"]})
-# → "watch": ["checker.report 1 [\"12 curves\"]"]: wiring solves, and watch returns the report
 ```
 
 Input types: `int`, `double`, `bool`, `string`, `Point3d`, `Curve`, `Line`, ...; `access` is `item`,
 `list` or `tree`. Configure the inputs before wiring them: the ports exist only after `configure`.
-`gh_batch` can create the script component; set its code and ports with `gh_script`.
 
 - To change it, send only the change:
   `gh_script(action='edit', id='checker', edits='[{"old": "tol = 0.01", "new": "tol = 0.001"}]', solve=true)`.

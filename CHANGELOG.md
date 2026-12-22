@@ -4,6 +4,42 @@ All notable changes to Hyperceps (and, below its own entries, to the original Co
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Hyperceps [1.1.5] - 2026-12-21
+
+### Added
+
+- `gh_document(action='rescue')` saves a separate copy of the definition even while Grasshopper is stuck in
+  a solve, and names the component it is stuck on. The copy goes beside the definition as
+  `NAME RESCUE date time.gh`, or to `Documents\Hyperceps Rescue`; it never replaces a file, and it is read
+  back to check that every object is in it. Other open definitions with unsaved changes are copied too. The
+  Rhino model is not. It is written on Hyperceps's own thread, which McNeel doesn't support: in trials while a
+  Python script and a Solid Union held Grasshopper, the copy matched a normal save value for value. A call that
+  finds Grasshopper busy now mentions it.
+- `gh_script(action='check')` runs a short Python 3 or C# script on outputs the agent names and returns
+  its report, what it printed, or its error with the line. Nothing is placed on the canvas or in its undo
+  history. In one long real session almost half of an agent's calls created, wrote, wired, read and
+  deleted temporary checker components, and one came back on the canvas. `read` names the data as a list,
+  a tree, one item or the ids of referenced Rhino objects; the script gets copies. A script runs with the
+  user's rights, so the reply warns when objects changed or outputs were recalculated. It uses Rhino 8's
+  own script engine (Rhino.Runtime.Code), which McNeel hasn't documented; if a Rhino update changes it, the
+  check says so. gh_script gains one optional input, `read`. Host-free parts in `Core/ScriptCheck`.
+- `gh_canvas(action='outline')` takes a JSON list in `id=` (up to 50 objects): one view around all of
+  them, each object listed once, the ones asked for marked `*`, at most 150 lines. In one long real
+  session an agent read 95 objects one call at a time, often several neighbours in a row.
+- `gh_inspect(action='outputs')` takes a JSON list too, and returns `objects` with each one's outputs.
+  For both, names that don't resolve are listed in `errors` beside the rest. A single `id` gives the
+  same reply as before. The list reader is `Core/IdList`, shared with `settings`.
+
+### Changed
+
+- The guide, the connection note and gh_script's help send agents to `check` instead of a temporary
+  checker component. A component is still the way to follow a value through a sweep.
+- When Grasshopper is busy, `gh_batch` says "Nothing was changed" first. It came last, where a long file
+  name could push it past the length at which errors are cut.
+- The README and the package text speak to every AI app instead of Claude alone, now that Codex has been
+  tested with Hyperceps, and explain how to connect Codex. The benchmark was run with Claude and says so.
+- The Package Manager description says what is new in the version, right after its first sentence.
+
 ## Hyperceps [1.1.4] - 2026-12-21
 
 ### Added

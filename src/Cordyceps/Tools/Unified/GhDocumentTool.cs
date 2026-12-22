@@ -53,6 +53,20 @@ namespace Cordyceps.Tools.Unified
                     Example = "action='save', path='/path/to/file.gh' OR action='save' (to the file it was opened from or last saved to)",
                     Tips = new[] { "Only when the user asks: saving is the user's", "Use .gh for binary, .ghx for XML format", "Without path, saves to the definition's own file; a definition never saved needs a path" }
                 },
+                // Hyperceps: works while Grasshopper is stuck (GhDocumentTool.Rescue.cs)
+                ["rescue"] = new ActionInfo
+                {
+                    Name = "rescue",
+                    Description = "Save a separate copy of the open definition even while Grasshopper is stuck in a long solve, and name the component it is stuck on. Never touches the definition's own file",
+                    Example = "action='rescue'",
+                    Tips = new[] {
+                        "Use it when a solve has run for minutes or never ends, before the user closes Rhino. It doesn't wait for Grasshopper and usually takes under a second",
+                        "The copy goes beside the definition, named 'NAME RESCUE date time.gh' (in Documents\\Hyperceps Rescue when the definition was never saved or its folder can't be written). Other open definitions with unsaved changes are copied too",
+                        "It holds the whole canvas: components, wires, settings and stored values. The Rhino model isn't in it",
+                        "Tell the user where the copy is, and to turn the solver off (Solution menu, Disable Solver) before opening it, or the same component runs again",
+                        "stuckOn names what is running now. It can't be stopped from here: the user waits or closes Rhino"
+                    }
+                },
                 ["clear"] = new ActionInfo
                 {
                     Name = "clear",
@@ -189,7 +203,7 @@ namespace Cordyceps.Tools.Unified
             _context = context;
         }
 
-        [McpServerTool, Description("Document operations. To check a definition across slider (or value list, toggle) values, use action='sweep': one call sets each value, solves, reports the watched outputs and puts the control back. recompute releases Data Dams, as F5 does; changes made with gh_batch are already solved and don't need it. Actions: info|save|clear|solver|recompute|sweep|undo|redo|snapshot|revert|snapshots|snapshot_delete|capture_canvas|capture_viewport|capture_region|capture_views|help")]
+        [McpServerTool, Description("Document operations. To check a definition across slider (or value list, toggle) values, use action='sweep': one call sets each value, solves, reports the watched outputs and puts the control back. recompute releases Data Dams, as F5 does; changes made with gh_batch are already solved and don't need it. If Grasshopper is stuck in a solve, action='rescue' still saves a copy. Actions: info|save|rescue|clear|solver|recompute|sweep|undo|redo|snapshot|revert|snapshots|snapshot_delete|capture_canvas|capture_viewport|capture_region|capture_views|help")]
         public string GhDocument(
             [Description("Action to perform")] string action,
             [Description("File path for save/capture")] string path = null,
@@ -254,6 +268,7 @@ namespace Cordyceps.Tools.Unified
             {
                 "info" => ActionInfo(),
                 "save" => ActionSave(path),
+                "rescue" => ActionRescue(),
                 "clear" => ActionClear(),
                 "solver" => ActionSolver(enabledBool),
                 "recompute" => ActionRecompute(),

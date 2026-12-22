@@ -446,7 +446,7 @@ namespace Cordyceps.Core
 
                 case UiLiveness.Blocked when status.Solving:
                     return $"Grasshopper is solving {solvingDoc} and the UI thread is busy with it. "
-                         + "Wait and retry — this is a busy bridge, not a dead one. "
+                         + "Wait and retry — this is a busy bridge, not a dead one. If it has been minutes, gh_document(action='rescue') saves a copy of the definition even now. "
                          + "If it persists far beyond the expected solve time, ask a human to check Rhino for an open dialog.";
 
                 case UiLiveness.Blocked when status.UiWorkInProgress:

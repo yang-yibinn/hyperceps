@@ -20,12 +20,13 @@ the round trips.
 
 - **The plugin** (`Hyperceps.gha`): the MCP server, the tools, the guides served as MCP resources, and
   a connection note every client receives.
-- **The Claude skill** (`skills/hyperceps`): the working method, the conventions, the data-tree
-  mistakes to look for, and worked examples.
+- **The guide** (`skills/hyperceps`): the working method, the conventions, the data-tree mistakes to
+  look for, and worked examples. It is built into the plugin, so Claude, Codex and other MCP clients
+  read the same text from the running build. It can also be installed as a Claude skill.
 
 They are released together under one version number. The connection note opens with the plugin's
-version and asks Claude to load the skill, or to tell the user once if it isn't installed; the skill
-names the version it is for, and a unit test keeps the two equal.
+version and asks the agent to read the guide before canvas work; the guide names the version it is for,
+and a unit test keeps the two equal.
 
 ## What it adds
 
@@ -34,8 +35,10 @@ names the version it is for, and a unit test keeps the two equal.
 | `gh_batch` | One JSON spec of components, values, wires, inserts, disconnections, deletions, groups and port settings; `options.watch` reads named outputs back after the solve. Contract: [gh-batch-schema.md](gh-batch-schema.md). |
 | `gh_canvas(action='outline')` | The canvas in a few lines: groups in data-flow order with what crosses their borders, controls, problems; `group=` for one group's wiring, `id=` and `depth=` for an object's neighbourhood; networks for canvases without groups. |
 | `gh_inspect(action='tree')` | Branch paths and item counts of several outputs at once, grouped into runs, with notes on common tree mistakes. |
+| `gh_script(action='check')` | Run a short script on named outputs with Rhino's own script engine, off the canvas, and return its report. In gh_script so that a client's approval for scripts covers it; it gets copies of the data and warns when objects changed. |
 | `gh_script` `edit` and `solve=true` | Change part of a script by sending only the changed passages, and get the script's results and errors back in the same call. |
 | `gh_document(action='sweep')` | One slider, value list or toggle through several values: counts, previews, errors and solve time per value; the control is always put back. |
+| `gh_document(action='rescue')` | A separate copy of the open definitions, written on Hyperceps's own thread while a component holds Rhino's main thread, read back, never over an existing file. McNeel doesn't support writing off the main thread; it reads only settings, wires and stored values, which a solve doesn't change. |
 | Names everywhere | Every tool takes refs, unique nicknames and 8+ character GUID prefixes, by the same rules as `gh_batch`. |
 | Agent guidance | Connection note, tool descriptions, in-result hints (a nudge after repeated single-step edits; a Graft Tree that could be a port setting; a Text Split a one-value-per-line panel replaces), the guides and the skill. |
 | Lichen Thalli | Shown in the outline with the author's description and properties; never changed. |

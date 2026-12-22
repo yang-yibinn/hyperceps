@@ -96,14 +96,14 @@ namespace Cordyceps.Tools.Batch
                     }
                     catch (HostBusyException ex)
                     {
-                        return Failure(ex.Message + " Nothing was changed");
+                        return Failure(HostBusyGate.NothingChanged + ex.Message);
                     }
                     if (result != null)
                         return result;
                 }
 
                 if (waited.Elapsed > deadline)
-                    return Failure(HostBusyGate.Message(live, DateTime.UtcNow) + " Nothing was changed");
+                    return Failure(HostBusyGate.NothingChanged + HostBusyGate.Message(live, DateTime.UtcNow));
                 Thread.Sleep(WaitStepMs);
             }
         }

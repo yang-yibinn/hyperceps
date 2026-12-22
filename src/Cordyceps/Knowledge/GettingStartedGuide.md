@@ -17,7 +17,7 @@ Use `action='help'` on the unified tools for parameters.
 - `gh_canvas` — **outline** (read the canvas in one short call), components, values, groups, bake, zoomable params, data modifiers (one change per call)
 - `gh_wire` — connect, disconnect, list, clear, validate
 - `gh_document` — save, clear, solver, **sweep** (try a slider at several values in one call), snapshots, capture
-- `gh_script` — get/set script code, configure params
+- `gh_script` — **check** (run a short script on outputs without placing anything), get/set script code, configure params
 - `gh_inspect` — status, outputs, settings, trace, disconnected, tree (branch paths and counts), skill (the working guide)
 
 **Rhino:**
@@ -62,7 +62,8 @@ This reads the current settings without running the definition.
 - Without groups, use `group='network 1'` for one network (`'network'` if there is just one).
   For all objects, including loose panels, use `group='ungrouped'` alone. Combining them repeats
   the network. Each call shows up to 250 lines. On grouped canvases, `ungrouped` means outside groups.
-- `id='NAME', depth=2`: what feeds one object and what it feeds, a few wires each way.
+- `id='NAME', depth=2`: what feeds one object and what it feeds, a few wires each way. For several
+  objects send a JSON list, `id='["LOFT","9ac1d04b"]'`: one view, each object listed once.
 - Groups shown as `THALLUS` are Lichen Thalli: the author's description and properties explain the
   block. Hyperceps reads Thalli but never changes them.
 
@@ -83,6 +84,8 @@ reason, the results and `restored`. A deferred solve is still pending. When all 
 and the restore are complete and the results answer the question, skip a repeat outline.
 
 ## Scripts
+
+**Checking geometry or results**: `gh_script(action='check', read='{"crvs": "ROOF CURVES"}', code='report = [c.GetLength() for c in crvs]')` runs a short script on outputs you name and returns its `report`. Nothing is placed on the canvas or in its undo history. `access` in `read` is `list` (default), `tree`, `item` or `ids`: `{"cells": {"from": "cells.0", "access": "tree"}}`. Only read: if the reply has a `warning`, the script changed something, so tell the user.
 
 **Seeing what it does**: add `solve=true` to `gh_script(action='set')` or `action='configure'` to solve once and get the script's `results` (outputs' counts and first values) and `messages` (errors, warnings, remarks) in the same answer.
 

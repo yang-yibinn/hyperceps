@@ -72,6 +72,15 @@ namespace Cordyceps.Tests
         }
 
         [Fact]
+        public void Message_WithALongFileName_StillSaysHowToSaveACopy_InsideABatchError()
+        {
+            var status = new HostStatus { Ui = UiLiveness.Blocked, Solving = true, SolvingSince = Now - TimeSpan.FromMinutes(75), SolvingDocumentName = new string('x', 45) + "*" };
+            var error = HostBusyGate.NothingChanged + HostBusyGate.Message(status, Now);
+            Assert.True(error.Length <= Core.Batch.BatchReport.MaxErrorLength, $"{error.Length} characters; a batch cuts errors at {Core.Batch.BatchReport.MaxErrorLength}");
+            Assert.Contains("gh_document(action='rescue')", error);
+        }
+
+        [Fact]
         public void Message_EarlierCallAndDialog_SayWhichItIs()
         {
             var earlier = HostBusyGate.Message(new HostStatus { Ui = UiLiveness.Blocked, UiWorkInProgress = true, HeartbeatAgeMs = 20000 }, Now);

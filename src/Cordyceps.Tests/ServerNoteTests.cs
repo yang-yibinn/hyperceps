@@ -41,6 +41,8 @@ namespace Cordyceps.Tests
         [InlineData("never the whole script again")]
         [InlineData("gh_inspect(action='connection')")]
         [InlineData("modal_inferred=true")]
+        [InlineData("gh_document(action='rescue') still saves a copy")]
+        [InlineData("gh_script(action='check')")]
         [InlineData("never suggest F5")]
         [InlineData("gh://skill")]
         public void TheNote_KeepsWhatAgentsNeed(string part)

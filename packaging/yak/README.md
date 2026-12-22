@@ -1,6 +1,6 @@
 # Hyperceps {{VERSION}}
 
-**Claude builds and edits your Grasshopper definitions in a few validated calls instead of hundreds.**
+**A highly token-efficient MCP for Claude, Codex, and other AI agents to build and edit your Grasshopper definitions.**
 
 This package installs the Hyperceps Grasshopper plugin and its built-in guide for MCP clients.
 No separate skill installation is needed.
@@ -13,6 +13,12 @@ scripts, while the component is running. Keep your AI app's tool approvals enabl
 1. **Plugin:** installed by this package. Drop the component on your canvas: *Params → Util → Hyperceps*.
 2. **Connect** your AI app to `http://127.0.0.1:26930/mcp`. For Claude Code:
    `claude mcp add --scope user --transport http hyperceps http://127.0.0.1:26930/mcp`
+   For Codex, add this to `config.toml` in the `.codex` folder of your user folder and restart Codex:
+
+   ```toml
+   [mcp_servers.hyperceps]
+   url = "http://127.0.0.1:26930/mcp"
+   ```
 
 Before canvas work, Hyperceps asks clients such as Claude Code, Claude Desktop and Codex to read
 the guide from the running build once per conversation, only the parts the task needs:
